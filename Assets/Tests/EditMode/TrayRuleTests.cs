@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -77,6 +78,28 @@ namespace Fonda.Tests
             Assert.AreEqual(TrayEvaluation.Wrong, TrayRule.Evaluate(order, new List<IngredientData> { arroz, papa }));
             Assert.AreEqual(TrayEvaluation.Incomplete, TrayRule.Evaluate(order, new List<IngredientData> { arroz }));
             Assert.AreEqual(TrayEvaluation.Correct, TrayRule.Evaluate(order, new List<IngredientData> { arroz, huevo }));
+        }
+
+        [Test]
+        public void Extras_AreTheIngredientsNotOrdered_OrTheOnesPastTheOrderedCount()
+        {
+            var order = new List<IngredientData> { arroz, huevo };
+
+            Assert.IsEmpty(TrayRule.Extras(order, new List<IngredientData> { arroz, huevo }));
+            Assert.AreEqual(new[] { papa }, TrayRule.Extras(order, new List<IngredientData> { arroz, papa }).ToArray());
+            // The second arroz is the extra one, not the first.
+            Assert.AreEqual(new[] { arroz }, TrayRule.Extras(order, new List<IngredientData> { arroz, arroz }).ToArray());
+            Assert.AreEqual(new[] { papa, papa }, TrayRule.Extras(order, new List<IngredientData> { papa, huevo, papa }).ToArray());
+        }
+
+        [Test]
+        public void Extras_IgnoreUnidentifiedOccupants_AndAnEmptyTray()
+        {
+            var order = new List<IngredientData> { arroz };
+
+            Assert.IsEmpty(TrayRule.Extras(order, new List<IngredientData> { null }));
+            Assert.IsEmpty(TrayRule.Extras(order, new List<IngredientData>()));
+            Assert.IsEmpty(TrayRule.Extras(order, null));
         }
 
         [Test]

@@ -36,6 +36,9 @@ namespace Fonda
         [SerializeField] int normalMaxCustomers = 2;
         [SerializeField] int rushMaxCustomers = 3;
 
+        [Header("Customers waiting on foot when every seat is taken, per scene")]
+        [SerializeField] int rushWaitingCustomers = 1;
+
         [Header("Speed combo")]
         [Tooltip("A delivery is fast when more than this share of patience is left (the happy face).")]
         [SerializeField, Range(0f, 1f)] float comboFastAbove = 0.60f;
@@ -79,6 +82,9 @@ namespace Fonda
                 default: return 0;
             }
         }
+
+        /// <summary>How many customers wait on foot when every seat is taken: one in the peak hour, none before it.</summary>
+        public int MaxWaiting(ShiftPhase phase) => phase == ShiftPhase.Rush ? rushWaitingCustomers : 0;
 
         /// <summary>Hour of the day shown on the wall clock (A3).</summary>
         public float HourAt(float t) => Mathf.Lerp(startHour, endHour, Mathf.Clamp01(t));

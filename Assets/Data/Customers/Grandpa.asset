@@ -23,3 +23,5 @@ MonoBehaviour:
   - {fileID: 11400000, guid: fe7161e3aa2d74e8c9204ce7ab1102a6, type: 2}
   orderTitle: 
   weight: 1
+  sauceReaction: 1
+  sauceLine: "\xA1Igualita que antes, do\xF1a!"

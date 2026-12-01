@@ -15,7 +15,8 @@ namespace Fonda
     /// Every slot catches over the whole tray, but only the next empty one is open at a time; it places its
     /// ingredient on top of the pile, so the dish is built as a stack on the base (<see cref="TrayStack"/>).
     /// Every change is judged with <see cref="TrayRule"/>. A wrong ingredient is reported as soon as it
-    /// enters and stays until the player removes it; a correct tray is delivered and emptied (A1).
+    /// enters and stays until the player removes it; a correct tray is delivered and emptied (A1). On a bun dish the
+    /// lid drops onto the pile before that, as part of the feedback (GDD §5, "Menú").
     /// </summary>
     public class Tray : MonoBehaviour
     {
@@ -26,6 +27,19 @@ namespace Fonda
         [Header("Base (S8): shown for the active order, never counted as an ingredient")]
         [SerializeField] GameObject bunBase;
         [SerializeField] GameObject bowlBase;
+
+        [Header("Lid: falls on a correct bun dish")]
+        [SerializeField] GameObject bunLid;
+        [SerializeField] float lidDropHeight = 0.12f;
+        [SerializeField] float lidDropSeconds = 0.25f;
+        [Tooltip("How long the closed dish is seen before the customer takes it.")]
+        [SerializeField] float lidRestSeconds = 0.7f;
+
+        [Header("Landing feedback: a bounce and a puff of steam when an ingredient lands")]
+        [SerializeField] ParticleSystem steam;
+        [Tooltip("Height of the first hop of the ingredient after it lands (meters).")]
+        [SerializeField] float bounceHeight = 0.02f;
+        [SerializeField] float bounceSeconds = 0.35f;
 
         [Header("Stack")]
         [Tooltip("Thickness assumed for the ingredient on its way to the pile, before the tray knows which one it is.")]
@@ -58,7 +72,15 @@ namespace Fonda
         bool clearing; // true while slots are being emptied (ignores the resulting select-exit events)
         bool subscribed;
 
+        readonly List<IngredientData> extras = new List<IngredientData>();
+
         public RecipeData Order => order;
+
+        /// <summary>Raised when the ingredients on the tray that were not ordered change (the customer's bubble marks them).</summary>
+        public event Action<IReadOnlyList<IngredientData>> ExtrasChanged;
+
+        /// <summary>The ingredients placed that were not ordered; empty when the tray is fine.</summary>
+        public IReadOnlyList<IngredientData> Extras => extras;
 
         /// <summary>True while a correct tray is flashing and being emptied (the delivery is in progress).</summary>
         public bool IsDelivering => busy;
@@ -82,6 +104,7 @@ namespace Fonda
             order = recipe;
             ClearSlots();
             ApplyOrder();
+            UpdateExtras(new List<IngredientData>());
         }
 
         void ApplyOrder()
@@ -142,7 +165,9 @@ namespace Fonda
         {
             var dishBase = order == null ? null : order.Base == DishBase.Bowl ? bowlBase : bunBase;
             if (dishBase == null) return 0f;
-            var baseRenderer = dishBase.GetComponent<Renderer>();
+            var marker = dishBase.transform.Find("Top"); // a bowl is hollow: its food rests below the rim
+            if (marker != null) return transform.InverseTransformPoint(marker.position).y;
+            var baseRenderer = dishBase.GetComponentInChildren<Renderer>();
             return baseRenderer != null
                 ? transform.InverseTransformPoint(baseRenderer.bounds.max).y
                 : dishBase.transform.localPosition.y;
@@ -179,11 +204,54 @@ namespace Fonda
             subscribed = false;
         }
 
-        void OnSlotEntered(SelectEnterEventArgs _)
+        void OnSlotEntered(SelectEnterEventArgs args)
         {
             Restack();
-            if (!clearing && order != null) IngredientPlaced?.Invoke(this);
+            if (!clearing && order != null)
+            {
+                IngredientPlaced?.Invoke(this);
+                LandingFeedback(args.interactableObject as Component);
+            }
             Evaluate(true);
+        }
+
+        /// <summary>A puff of steam over the pile and a damped hop of the ingredient's model (not its root, so the stack height stays).</summary>
+        void LandingFeedback(Component ingredient)
+        {
+            if (steam != null)
+            {
+                steam.transform.localPosition = new Vector3(0f, TrayStack.Top(BaseTop(), layerThickness), 0f);
+                steam.Play();
+            }
+            var model = ingredient != null ? ingredient.GetComponentInChildren<MeshRenderer>() : null;
+            if (model != null && bounceHeight > 0f && bounceSeconds > 0f) StartCoroutine(Bounce(model.transform));
+        }
+
+        IEnumerator Bounce(Transform model)
+        {
+            var rest = model.localPosition;
+            for (float t = 0f; t < bounceSeconds; t += Time.deltaTime)
+            {
+                if (model == null) yield break; // the dish was served and emptied meanwhile
+                float k = t / bounceSeconds;
+                float hop = bounceHeight * (1f - k) * (1f - k) * Mathf.Abs(Mathf.Sin(k * Mathf.PI * 2.5f));
+                model.localPosition = rest + Vector3.up * hop;
+                yield return null;
+            }
+            if (model != null) model.localPosition = rest;
+        }
+
+        void UpdateExtras(List<IngredientData> now)
+        {
+            if (now.Count == extras.Count)
+            {
+                bool same = true;
+                for (int i = 0; i < now.Count && same; i++) same = now[i] == extras[i];
+                if (same) return;
+            }
+            extras.Clear();
+            extras.AddRange(now);
+            ExtrasChanged?.Invoke(extras);
         }
 
         // Removing an ingredient never reports an error, but can complete the order (the extra one was taken out).
@@ -207,6 +275,7 @@ namespace Fonda
                 placed.Add(ingredient != null ? ingredient.Data : null);
             }
 
+            UpdateExtras(TrayRule.Extras(order.Ingredients, placed));
             var result = TrayRule.Evaluate(order.Ingredients, placed);
             if (result == TrayEvaluation.Correct)
             {
@@ -236,15 +305,41 @@ namespace Fonda
             busy = true;
             SetFlash(color);
             // Clear on the next frame at the earliest so we never destroy inside an XRI select callback.
-            yield return new WaitForSeconds(Mathf.Max(clearDelaySeconds, 0.02f));
+            if (bunLid != null && order != null && order.Base == DishBase.Bun) yield return CloseWithLid();
+            else yield return new WaitForSeconds(Mathf.Max(clearDelaySeconds, 0.02f));
             ClearSlots();
             yield return new WaitForSeconds(Mathf.Max(flashSeconds - clearDelaySeconds, 0f));
             SetFlash(null);
             busy = false;
         }
 
+        /// <summary>The bun lid falls onto the pile, faster as it goes, and rests there a moment.</summary>
+        IEnumerator CloseWithLid()
+        {
+            var served = order;
+            PlaceLid(lidDropHeight);
+            bunLid.SetActive(true);
+            for (float t = 0f; t < lidDropSeconds && order == served; t += Time.deltaTime)
+            {
+                float k = t / lidDropSeconds;
+                PlaceLid(lidDropHeight * (1f - k * k));
+                yield return null;
+            }
+            if (order != served) yield break; // the tray got another order meanwhile
+            PlaceLid(0f);
+            // Not a single wait: the customer may free the tray before the time is up.
+            for (float t = 0f; t < lidRestSeconds && order == served; t += Time.deltaTime) yield return null;
+        }
+
+        void PlaceLid(float above)
+        {
+            float top = TrayStack.Top(BaseTop(), layerThickness);
+            bunLid.transform.localPosition = new Vector3(0f, top + above, 0f);
+        }
+
         void ClearSlots()
         {
+            if (bunLid != null) bunLid.SetActive(false);
             if (slots == null) return;
             clearing = true;
             foreach (var slot in slots)

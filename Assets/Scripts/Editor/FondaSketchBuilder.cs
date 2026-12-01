@@ -65,7 +65,6 @@ public static class FondaSketchBuilder
     const float ClockHeight = 2.20f;
 
     // Bar ends: sauces on the left and tip jar on the right within reach; recipe book out of reach on purpose.
-    static readonly Vector2[] SauceSpots = { new Vector2(-0.50f, 0.20f), new Vector2(-0.50f, 0.30f) };
     static readonly Vector2 TipJarSpot = new Vector2(0.53f, 0.24f);
     static readonly Vector2 RecipeBookSpot = new Vector2(-0.85f, 0.40f);
 
@@ -536,8 +535,7 @@ public static class FondaSketchBuilder
     static void BuildBarProps(Transform root)
     {
         var group = Group("Bar Props", root);
-        Place("ketchup", group, OnBar(SauceSpots[0]), 0f, 0.18f, Fit.Height);
-        Place("mustard", group, OnBar(SauceSpots[1]), 0f, 0.18f, Fit.Height);
+        // The sauce bottles are real, grabbable objects: FondaSauceBuilder places them.
         var jar = Place("jar_A_medium", group, OnBar(TipJarSpot), 0f, 0.15f, Fit.Height);
         if (jar != null) jar.name = "Tip Jar";
         // The book faces the grandma.

@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Text;
 using TMPro;
 using UnityEngine;
@@ -19,6 +20,10 @@ namespace Fonda
         [SerializeField] Renderer bodyRenderer;
         [SerializeField] Renderer faceRenderer;
         [SerializeField] TextMeshPro bubble;
+        [Tooltip("Row under the dish name in the bubble: the ordered ingredients as small models, and the extra one marked with a red cross.")]
+        [SerializeField] Transform iconRow;
+        [SerializeField] float iconSize = 0.11f;
+        [SerializeField] float iconSpacing = 0.15f;
         [Tooltip("Blender characters in FondaCoreLoopBuilder.CustomerTypes order; the profile picks one, or one at random. Empty: the blockout parts above are used.")]
         [SerializeField] CustomerLook[] looks = Array.Empty<CustomerLook>();
         [Tooltip("The customer's body for physics: thrown ingredients and coins bump into it. Fitted to the look.")]
@@ -61,6 +66,11 @@ namespace Fonda
         public event Action<Customer> Refused;
         /// <summary>Patience ran out and the customer stood up without eating.</summary>
         public event Action<Customer> LeftAngry;
+        /// <summary>
+        /// The first squirt of sauce the customer received, with how it took it (the effects count once per customer;
+        /// later squirts only get the reaction).
+        /// </summary>
+        public event Action<Customer, SauceReaction> Sauced;
 
         public RecipeData Order { get; private set; }
         public BarSeat Seat { get; private set; }
@@ -69,8 +79,13 @@ namespace Fonda
         public CustomerProfile Profile { get; private set; }
         /// <summary>Extra coins earned by the speed combo when served (combo S2).</summary>
         public int TipBonus { get; private set; }
+        /// <summary>The tip is multiplied by this: sauce pleases or annoys (1 when none landed on the customer).</summary>
+        public float TipMultiplier { get; private set; } = 1f;
+        /// <summary>True once a squirt of sauce has landed on the customer.</summary>
+        public bool HasBeenSauced { get; private set; }
 
         Vector3 door;
+        Transform waitSpot;
         bool seated;
         bool released;
         CustomerLook look;
@@ -78,13 +93,17 @@ namespace Fonda
         MaterialPropertyBlock block;
         Coroutine shake;
 
-        /// <summary>Sets the customer on its way to a seat it has already claimed.</summary>
+        /// <summary>
+        /// Sets the customer on its way to a seat it has already claimed. With no seat (every one is taken) it goes to
+        /// <paramref name="waitingSpot"/> and waits on foot, its patience not running, until <see cref="AssignSeat"/>.
+        /// </summary>
         public void Init(RecipeData order, BarSeat seat, Vector3 doorPosition, float patienceSeconds, float eatSeconds,
-            CustomerProfile profile = null)
+            CustomerProfile profile = null, Transform waitingSpot = null)
         {
             Order = order;
             Profile = profile;
             Seat = seat;
+            waitSpot = waitingSpot;
             door = doorPosition;
             Cycle = new CustomerCycle(patienceSeconds, eatSeconds);
             transform.position = doorPosition;
@@ -93,8 +112,19 @@ namespace Fonda
                 SetColor(bodyRenderer, bodyColors[UnityEngine.Random.Range(0, bodyColors.Length)]);
             ShowBubble(null);
             UpdateFace();
-            Debug.Log("[Customer] Entra " + (profile != null ? profile.DisplayName : "un cliente") + " y va al asiento " +
-                      seat.name + " (pide " + order.DisplayName + ")");
+            Debug.Log("[Customer] Entra " + (profile != null ? profile.DisplayName : "un cliente") +
+                      (seat != null ? " y va al asiento " + seat.name : " y espera de pie") + " (pide " + order.DisplayName + ")");
+        }
+
+        /// <summary>True while the customer waits on foot for a seat.</summary>
+        public bool IsStandingByTheDoor => Seat == null && Cycle != null && Cycle.State == CustomerState.Arriving;
+
+        /// <summary>A seat freed for the customer who was waiting on foot (the seat was already claimed for it).</summary>
+        public void AssignSeat(BarSeat seat)
+        {
+            if (seat == null || Seat != null) return;
+            Seat = seat;
+            Debug.Log("[Customer] " + (Profile != null ? Profile.DisplayName : "El cliente") + " pasa a sentarse en " + seat.name);
         }
 
         /// <summary>Called by the seat when the tray matches the order. False if not waiting for it.</summary>
@@ -102,7 +132,8 @@ namespace Fonda
         {
             if (Cycle == null || !Cycle.Serve()) return false;
             Debug.Log("[Customer] Recibe su plato: " + Order.DisplayName);
-            ShowBubble(ThanksText);
+            thanksText = ThanksText;
+            ShowBubble(thanksText);
             Served?.Invoke(this);
             return true;
         }
@@ -113,7 +144,8 @@ namespace Fonda
         public void ApplyCombo(int combo, int tipBonus)
         {
             TipBonus = Mathf.Max(0, tipBonus);
-            ShowBubble(combo >= 2 ? ThanksText + "\n¡Combo ×" + combo + "!" : ThanksText);
+            thanksText = combo >= 2 ? ThanksText + "\n¡Combo ×" + combo + "!" : ThanksText;
+            ShowBubble(thanksText);
         }
 
         /// <summary>The player put something that was not ordered on the tray.</summary>
@@ -126,9 +158,137 @@ namespace Fonda
             shake = StartCoroutine(Shake());
         }
 
-        void Update()
+        // ---- Sauce: a squirt that lands on the customer.
+
+        const float ReactionSeconds = 2f;
+        string thanksText;
+        Coroutine reaction, hop, duck;
+
+        /// <summary>
+        /// A squirt of sauce landed on the customer sitting at the bar. It reacts by its type; the first squirt also
+        /// changes its patience and tip and may break the combo (see <see cref="SauceRule"/>).
+        /// </summary>
+        public void ReceiveSauce()
         {
             if (Cycle == null || Seat == null) return;
+            if (Cycle.State != CustomerState.Waiting && Cycle.State != CustomerState.Eating) return;
+
+            var how = Profile != null ? Profile.SauceReaction : SauceReaction.Indifferent;
+            bool first = !HasBeenSauced;
+            HasBeenSauced = true;
+            if (first)
+            {
+                Cycle.AddPatience(SauceRule.PatienceChange(how, Cycle.MaxPatience));
+                TipMultiplier = SauceRule.TipMultiplier(how);
+                UpdateFace();
+                Debug.Log("[Customer] Le cae salsa a " + (Profile != null ? Profile.DisplayName : "un cliente") + ": " + how +
+                          " (paciencia " + Cycle.Patience.ToString("0.0") + "/" + Cycle.MaxPatience.ToString("0.0") +
+                          ", propina ×" + TipMultiplier.ToString("0.##") + ")");
+            }
+
+            React(Profile != null ? Profile.SauceLine : null, how == SauceReaction.Likes ? Move.Hop : Move.Shake);
+            if (first) Sauced?.Invoke(this, how);
+        }
+
+        // ---- Coins: a tip thrown at the customer.
+
+        static readonly string[] CoinLines = { "¡Oiga! ¡Cuidado!", "¡Qué falta de respeto!", "¡Eso no se hace!" };
+
+        /// <summary>The customer was hit by a thrown coin (see <see cref="TipCoin"/>).</summary>
+        public event Action<Customer> CoinThrown;
+
+        /// <summary>
+        /// A coin thrown at the customer: it ducks and is offended. Nothing else happens: the coin is lost and gives
+        /// nothing in return, so throwing a tip stays a gesture and not a trick.
+        /// </summary>
+        public void ReceiveCoin()
+        {
+            if (Cycle == null) return;
+            Debug.Log("[Customer] Le tiran una moneda a " + (Profile != null ? Profile.DisplayName : "un cliente"));
+            React(CoinLines[UnityEngine.Random.Range(0, CoinLines.Length)], Move.Duck);
+            CoinThrown?.Invoke(this);
+        }
+
+        enum Move { Hop, Shake, Duck }
+
+        void React(string line, Move move)
+        {
+            if (reaction != null) StopCoroutine(reaction);
+            reaction = StartCoroutine(ReactRoutine(line, move));
+        }
+
+        IEnumerator ReactRoutine(string line, Move move)
+        {
+            if (!string.IsNullOrEmpty(line) && Cycle.State != CustomerState.Leaving) ShowBubble(line);
+            // A move already under way is left to finish: stopping it halfway would leave the body or head tilted.
+            if (move == Move.Hop)
+            {
+                if (hop == null) hop = StartCoroutine(Hop());
+            }
+            else if (move == Move.Duck)
+            {
+                if (duck == null) duck = StartCoroutine(Duck());
+            }
+            else if (head != null && shake == null) shake = StartCoroutine(Shake());
+            yield return new WaitForSeconds(ReactionSeconds);
+            RestoreBubble();
+            reaction = null;
+        }
+
+        /// <summary>After a reaction the bubble goes back to what it showed: the order, or the thanks.</summary>
+        void RestoreBubble()
+        {
+            if (Cycle == null) return;
+            if (Cycle.State == CustomerState.Waiting)
+            {
+                ShowOrderBubble(Order, Profile);
+                if (Seat != null && Seat.Tray != null) ShowExtras(Seat.Tray.Extras);
+            }
+            else if (Cycle.State == CustomerState.Eating) ShowBubble(thanksText);
+            else if (Cycle.State == CustomerState.Arriving) ShowBubble(null); // standing, nothing ordered yet
+        }
+
+        /// <summary>Ducks down in the seat and comes back up, then shakes its head. Like the hop, it adds and takes back its own offset.</summary>
+        IEnumerator Duck()
+        {
+            const float seconds = 0.45f, depth = 0.22f;
+            float applied = 0f;
+            for (float t = 0f; t < seconds && body != null; t += Time.deltaTime)
+            {
+                float d = Mathf.Sin(t / seconds * Mathf.PI) * depth;
+                body.localPosition += Vector3.down * (d - applied);
+                applied = d;
+                yield return null;
+            }
+            if (body != null) body.localPosition += Vector3.up * applied;
+            duck = null;
+            if (head != null && shake == null) shake = StartCoroutine(Shake());
+        }
+
+        /// <summary>A little hop in the seat (laughing). It adds and takes back its own offset, so sitting down is not disturbed.</summary>
+        IEnumerator Hop()
+        {
+            const float seconds = 0.5f, height = 0.05f;
+            float applied = 0f;
+            for (float t = 0f; t < seconds && body != null; t += Time.deltaTime)
+            {
+                float h = Mathf.Abs(Mathf.Sin(t / seconds * Mathf.PI * 2f)) * height;
+                body.localPosition += Vector3.up * (h - applied);
+                applied = h;
+                yield return null;
+            }
+            if (body != null) body.localPosition -= Vector3.up * applied;
+            hop = null;
+        }
+
+        void Update()
+        {
+            if (Cycle == null) return;
+            if (Seat == null) // waiting on foot: patience does not run until it sits
+            {
+                if (waitSpot != null && MoveTowards(waitSpot.position)) transform.rotation = waitSpot.rotation;
+                return;
+            }
             switch (Cycle.State)
             {
                 case CustomerState.Arriving:
@@ -160,7 +320,7 @@ namespace Fonda
             seated = true;
             Cycle.Sit();
             Seat.OpenOrder(Order);
-            ShowBubble(OrderText(Order, Profile));
+            ShowOrderBubble(Order, Profile);
             Debug.Log("[Customer] Se sienta en " + Seat.name + " y pide " + Order.DisplayName);
         }
 
@@ -180,7 +340,7 @@ namespace Fonda
                 ShowBubble(null);
                 Debug.Log("[Customer] Terminó de comer y se va de " + Seat.name);
             }
-            int coins = Seat.LeaveTip(Cycle, TipBonus, Profile).Count;
+            int coins = Seat.LeaveTip(Cycle, TipBonus, Profile, TipMultiplier).Count;
             if (coins > 0)
                 Debug.Log("[Customer] Deja " + coins + " moneda(s) junto a la bandeja de " + Seat.name +
                           (TipBonus > 0 ? " (+" + TipBonus + " por el combo)" : ""));
@@ -281,8 +441,85 @@ namespace Fonda
         void ShowBubble(string text)
         {
             if (bubble == null) return;
+            if (iconRow != null) iconRow.gameObject.SetActive(false);
+            bubble.alignment = TextAlignmentOptions.Center;
+            bubble.textWrappingMode = TextWrappingModes.Normal;
+            bubble.enableAutoSizing = false;
+            SetBackground(false);
             bubble.gameObject.SetActive(!string.IsNullOrEmpty(text));
             if (!string.IsNullOrEmpty(text)) bubble.text = text;
+        }
+
+        // ---- Order bubble with icons: the dish name on top, the ingredients as small models below.
+
+        IconRow orderIcons, extraIcons;
+        int orderIconCount;
+        bool orderShown;
+
+        void ShowOrderBubble(RecipeData order, CustomerProfile profile)
+        {
+            orderShown = false;
+            if (bubble == null) return;
+            // A customer with its own title ("lo de siempre") does not show what it wants: the grandma gives the hint.
+            if (profile != null && !string.IsNullOrEmpty(profile.OrderTitle))
+            {
+                ShowBubble(profile.OrderTitle);
+                return;
+            }
+            if (iconRow == null || !TryFillIcons(order)) // no models to show: the old text bubble
+            {
+                ShowBubble(OrderText(order, profile));
+                return;
+            }
+            bubble.gameObject.SetActive(true);
+            bubble.alignment = TextAlignmentOptions.Top;
+            // One line: a long title shrinks to fit instead of wrapping over the icons.
+            bubble.textWrappingMode = TextWrappingModes.NoWrap;
+            bubble.enableAutoSizing = true;
+            bubble.fontSizeMin = 0.35f;
+            bubble.fontSizeMax = 0.7f;
+            SetBackground(true);
+            bubble.text = OrderTitle(order, profile);
+            iconRow.gameObject.SetActive(true);
+            orderShown = true;
+            ShowExtras(null);
+        }
+
+        /// <summary>The bubble's backing is taller while it carries the icon row under the dish name.</summary>
+        void SetBackground(bool withIcons)
+        {
+            var back = bubble.transform.Find("Background");
+            if (back == null) return;
+            var p = back.localPosition;
+            back.localPosition = new Vector3(p.x, withIcons ? -0.01f : 0f, p.z);
+            var s = back.localScale;
+            back.localScale = new Vector3(s.x, withIcons ? 0.26f : 0.22f, s.z);
+        }
+
+        bool TryFillIcons(RecipeData order)
+        {
+            var ingredients = order.Ingredients;
+            if (!IconRow.CanShow(ingredients)) return false;
+            orderIcons ??= new IconRow(iconRow, "OrderIcon", false);
+            orderIconCount = ingredients.Count;
+            orderIcons.Show(ingredients, IconRow.CenteredStart(ingredients.Count, iconSpacing), iconSize, iconSpacing);
+            return true;
+        }
+
+        /// <summary>
+        /// The ingredients on the tray that were not ordered (from the tray): each one appears at the end of the row
+        /// with a red cross, until the player takes it out. Null or empty clears the marks.
+        /// </summary>
+        public void ShowExtras(IReadOnlyList<IngredientData> extras)
+        {
+            extraIcons ??= iconRow != null ? new IconRow(iconRow, "ExtraIcon", true) : null;
+            if (extraIcons == null) return;
+            if (orderShown && extras != null && Cycle != null && Cycle.State == CustomerState.Waiting)
+            {
+                float edge = (orderIconCount - 1) / 2f * iconSpacing + iconSpacing * 1.3f;
+                extraIcons.Show(extras, edge, iconSize, iconSpacing);
+            }
+            else extraIcons.Hide();
         }
 
         void FaceBubbleToPlayer()
@@ -294,11 +531,14 @@ namespace Fonda
             if (away.sqrMagnitude > 1e-6f) bubble.transform.rotation = Quaternion.LookRotation(away, Vector3.up);
         }
 
-        /// <summary>The order bubble: the dish name, or the type's own title (A6), and the ingredients below.</summary>
+        /// <summary>The dish name, or the type's own title (A6).</summary>
+        public static string OrderTitle(RecipeData order, CustomerProfile profile = null) =>
+            profile != null && !string.IsNullOrEmpty(profile.OrderTitle) ? profile.OrderTitle : order.DisplayName;
+
+        /// <summary>The order bubble as text, for when the ingredients have no model to show: title, then the names.</summary>
         public static string OrderText(RecipeData order, CustomerProfile profile = null)
         {
-            var title = profile != null && !string.IsNullOrEmpty(profile.OrderTitle) ? profile.OrderTitle : order.DisplayName;
-            var sb = new StringBuilder(title);
+            var sb = new StringBuilder(OrderTitle(order, profile));
             sb.Append('\n');
             for (int i = 0; i < order.Ingredients.Count; i++)
             {

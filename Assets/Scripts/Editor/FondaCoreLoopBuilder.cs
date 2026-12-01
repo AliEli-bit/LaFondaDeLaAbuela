@@ -23,6 +23,8 @@ public static class FondaCoreLoopBuilder
     const string CustomerProfileFolder = "Assets/Data/Customers";
     const string FeedbackSettingsPath = "Assets/Data/FeedbackSettings.asset";
     const string KenneyAudioFolder = "Assets/ThirdParty/Kenney_Audio";
+    const string ModelsFolder = "Assets/ThirdParty/KayKit_RestaurantBits";
+    const string AtlasMaterialPath = "Assets/Art/Sketch/KayKit_Atlas.mat"; // written by FondaSketchBuilder
 
     /// <summary>Default clips of each feedback cue, under Assets/ThirdParty/Kenney_Audio (feedback L2).</summary>
     public static readonly Dictionary<FeedbackCue, string[]> FeedbackClips = new Dictionary<FeedbackCue, string[]>
@@ -44,6 +46,7 @@ public static class FondaCoreLoopBuilder
     const float DispenserZ = 0.24f;
     const float TrayZ = 0.40f;
     const float SeatZ = 0.95f;
+    static readonly Vector2 WaitingXZ = new Vector2(-0.35f, 1.65f); // peak hour: the customer waiting on foot
     // Seats in the order they are offered to customers: center, left, right (A4).
     static readonly float[] TrayX = { 0f, -0.34f, 0.34f };
     static readonly float[] SeatX = { 0f, -0.60f, 0.60f };
@@ -60,7 +63,10 @@ public static class FondaCoreLoopBuilder
     const float TrayWidth = 0.20f;           // along x
     const float TrayBaseDepth = 0.16f;       // along z
     const float CatchHeight = 0.15f;         // the tray catches what is released this high above it
-    const float BaseDiameter = 0.12f;        // the bun or bowl the dish is piled on
+    const float BunDiameter = 0.11f;         // the bun the dish is piled on, and its lid
+    const float BowlDiameter = 0.13f;
+    const float BowlFill = 0.45f;            // how high inside the bowl the food rests (share of its height)
+    const float MinIngredientHeight = 0.012f; // so a thin slice can still be grabbed
 
     // Tips (GDD §5 "Propinas en mano"; tips A2, A5).
     static readonly Vector2 TipJarXZ = new Vector2(0.53f, 0.24f); // right end of the bar
@@ -87,22 +93,20 @@ public static class FondaCoreLoopBuilder
     {
         public string Id, DisplayName;
         public string FileName => DisplayName.Replace("ó", "o");
-        public float X;        // position along the dispenser row
-        public PrimitiveType Shape;
-        public Vector3 Size;   // world size in meters (a cylinder primitive is 2 units tall, handled in the prefab)
-        public Color Color;
+        public float X;          // position along the dispenser row
+        public string Model;     // KayKit Restaurant Bits model
+        public float Footprint;  // longest side on the counter, in meters
     }
 
     // Left to right as in the GDD: lechuga, tomate, queso, medallón, lomito, papas, 0.16 m apart.
-    // Placeholder primitives until the KayKit models are imported.
     static readonly IngredientDef[] Ingredients =
     {
-        new IngredientDef { Id = "lechuga",  DisplayName = "Lechuga",  X = -0.40f, Shape = PrimitiveType.Cylinder, Size = new Vector3(0.08f, 0.015f, 0.08f), Color = new Color(0.45f, 0.78f, 0.30f) },
-        new IngredientDef { Id = "tomate",   DisplayName = "Tomate",   X = -0.24f, Shape = PrimitiveType.Cylinder, Size = new Vector3(0.06f, 0.015f, 0.06f), Color = new Color(0.88f, 0.20f, 0.15f) },
-        new IngredientDef { Id = "queso",    DisplayName = "Queso",    X = -0.08f, Shape = PrimitiveType.Cube,     Size = new Vector3(0.07f, 0.012f, 0.07f), Color = new Color(1.00f, 0.80f, 0.20f) },
-        new IngredientDef { Id = "medallon", DisplayName = "Medallón", X =  0.08f, Shape = PrimitiveType.Cylinder, Size = new Vector3(0.08f, 0.02f, 0.08f),  Color = new Color(0.40f, 0.24f, 0.13f) },
-        new IngredientDef { Id = "lomito",   DisplayName = "Lomito",   X =  0.24f, Shape = PrimitiveType.Cube,     Size = new Vector3(0.08f, 0.025f, 0.05f), Color = new Color(0.65f, 0.30f, 0.22f) },
-        new IngredientDef { Id = "papas",    DisplayName = "Papas",    X =  0.40f, Shape = PrimitiveType.Cube,     Size = new Vector3(0.06f, 0.03f, 0.05f),  Color = new Color(0.96f, 0.86f, 0.52f) },
+        new IngredientDef { Id = "lechuga",  DisplayName = "Lechuga",  X = -0.40f, Model = "food_ingredient_lettuce_slice",  Footprint = 0.095f },
+        new IngredientDef { Id = "tomate",   DisplayName = "Tomate",   X = -0.24f, Model = "food_ingredient_tomato_slice",   Footprint = 0.07f },
+        new IngredientDef { Id = "queso",    DisplayName = "Queso",    X = -0.08f, Model = "food_ingredient_cheese_slice",   Footprint = 0.085f },
+        new IngredientDef { Id = "medallon", DisplayName = "Medallón", X =  0.08f, Model = "food_ingredient_burger_cooked",  Footprint = 0.085f },
+        new IngredientDef { Id = "lomito",   DisplayName = "Lomito",   X =  0.24f, Model = "food_ingredient_steak_pieces",   Footprint = 0.085f },
+        new IngredientDef { Id = "papas",    DisplayName = "Papas",    X =  0.40f, Model = "food_ingredient_potato_chopped", Footprint = 0.075f },
     };
 
     class RecipeDef
@@ -228,7 +232,7 @@ public static class FondaCoreLoopBuilder
         foreach (var def in Ingredients)
         {
             var asset = CreateOrUpdateIngredientData(def);
-            var prefab = CreateOrUpdatePrefab(def, asset);
+            var prefab = CreateOrUpdatePrefab(def, asset, errors);
             SetIngredientDataPrefab(asset, prefab);
             data[def.Id] = asset;
             prefabs[def.Id] = prefab;
@@ -240,7 +244,7 @@ public static class FondaCoreLoopBuilder
         var coinPrefab = BuildCoinPrefab();
         var seats = new BarSeat[SeatNames.Length];
         for (int i = 0; i < seats.Length; i++)
-            seats[i] = BuildSeat(root, i, BuildTray(root, i), coinPrefab);
+            seats[i] = BuildSeat(root, i, BuildTray(root, i, errors), coinPrefab);
         var tipJar = BuildTipJar(root);
         BuildDispensers(root, prefabs);
         var clock = BuildClock(root, errors);
@@ -301,20 +305,18 @@ public static class FondaCoreLoopBuilder
 
     // ---- Ingredient prefabs (S2) ----------------------------------------------------------
 
-    static GameObject CreateOrUpdatePrefab(IngredientDef def, IngredientData data)
+    /// <summary>
+    /// The KayKit model of the ingredient (GDD §5 "Menú") under a root that carries the physics: a box as big as the
+    /// model, centered on the root, so it rests flat and its thickness on the pile is what is seen.
+    /// </summary>
+    static GameObject CreateOrUpdatePrefab(IngredientDef def, IngredientData data, List<string> errors)
     {
-        var go = GameObject.CreatePrimitive(def.Shape);
-        go.name = def.DisplayName;
-        bool cylinder = def.Shape == PrimitiveType.Cylinder;
-        go.transform.localScale = cylinder ? new Vector3(def.Size.x, def.Size.y / 2f, def.Size.z) : def.Size;
-        go.GetComponent<Renderer>().sharedMaterial = FondaSceneBuilder.GetOrCreateMaterial("Ingredient_" + def.Id, def.Color);
-        if (cylinder)
-        {
-            // The cylinder primitive comes with a capsule collider, which on a flat disc becomes a ball that rolls
-            // off the counter. A box matching the disc keeps it lying flat.
-            Object.DestroyImmediate(go.GetComponent<Collider>());
-            go.AddComponent<BoxCollider>().size = new Vector3(1f, 2f, 1f);
-        }
+        var go = new GameObject(def.DisplayName);
+        var size = AddModel(go.transform, def.Model, def.Footprint, errors);
+        float height = Mathf.Max(size.y, MinIngredientHeight);
+        // AddModel rests the model on the root; lower it so it rests on the bottom of the box instead.
+        foreach (Transform model in go.transform) model.localPosition += Vector3.down * (height / 2f);
+        go.AddComponent<BoxCollider>().size = new Vector3(size.x, height, size.z);
 
         var rb = go.AddComponent<Rigidbody>();
         rb.mass = 0.2f;
@@ -330,9 +332,138 @@ public static class FondaCoreLoopBuilder
         return prefab;
     }
 
+    /// <summary>
+    /// Adds a KayKit model under <paramref name="parent"/>, scaled so its longest side on the counter measures
+    /// <paramref name="footprint"/>, long side along x, centered on the parent and resting on its height.
+    /// Returns the size it ends up with (zero when the model is missing).
+    /// </summary>
+    static Vector3 AddModel(Transform parent, string model, float footprint, List<string> errors)
+    {
+        var source = AssetDatabase.LoadAssetAtPath<GameObject>(ModelsFolder + "/" + model + ".fbx");
+        var atlas = AssetDatabase.LoadAssetAtPath<Material>(AtlasMaterialPath);
+        if (source == null || atlas == null)
+        {
+            errors.Add("KayKit model or atlas material not found: " + model);
+            Debug.LogError("[FondaCoreLoopBuilder] KayKit model or atlas material not found: " + model);
+            return Vector3.zero;
+        }
+
+        var go = (GameObject)PrefabUtility.InstantiatePrefab(source);
+        go.transform.SetParent(parent, true);
+        go.transform.position = parent.position;
+        go.transform.rotation = source.transform.rotation; // keeps the axis conversion of the FBX
+        foreach (var r in go.GetComponentsInChildren<Renderer>())
+        {
+            var materials = r.sharedMaterials;
+            for (int i = 0; i < materials.Length; i++) materials[i] = atlas;
+            r.sharedMaterials = materials;
+        }
+
+        var bounds = Measure(go);
+        if (bounds.size.z > bounds.size.x)
+        {
+            go.transform.rotation = Quaternion.Euler(0f, 90f, 0f) * source.transform.rotation;
+            bounds = Measure(go);
+        }
+        float longest = Mathf.Max(bounds.size.x, bounds.size.z);
+        if (longest <= 1e-5f) { errors.Add("Model has no size: " + model); return Vector3.zero; }
+        go.transform.localScale = source.transform.localScale * (footprint / longest);
+
+        bounds = Measure(go);
+        var p = parent.position;
+        go.transform.position += new Vector3(p.x - bounds.center.x, p.y - bounds.min.y, p.z - bounds.center.z);
+        return bounds.size;
+    }
+
+    static Bounds Measure(GameObject go)
+    {
+        var renderers = go.GetComponentsInChildren<Renderer>();
+        if (renderers.Length == 0) return new Bounds(go.transform.position, Vector3.zero);
+        var bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+        return bounds;
+    }
+
     // ---- Trays (S2; core-loop S4, S8, S9) -------------------------------------------------
 
-    static Tray BuildTray(Transform root, int seat)
+    /// <summary>
+    /// A small white puff that rises and fades when an ingredient lands. One burst, no looping, flat low-poly blobs
+    /// (a sphere mesh instead of textured billboards) to match the art style.
+    /// </summary>
+    static ParticleSystem CreateSteam(Transform tray)
+    {
+        var go = new GameObject("Steam");
+        go.transform.SetParent(tray, false);
+        go.transform.localPosition = new Vector3(0f, TrayBaseHeight, 0f);
+        var ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        var main = ps.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.duration = 0.5f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 0.9f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.1f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.018f, 0.03f);
+        main.startColor = new Color(1f, 1f, 1f, 0.7f);
+        main.gravityModifier = -0.05f;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+        var emission = ps.emission;
+        emission.rateOverTime = 0f;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 6, 8) });
+
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 18f;
+        shape.radius = 0.035f;
+        shape.rotation = new Vector3(-90f, 0f, 0f); // cones point along +z by default; steam goes up
+
+        var size = ps.sizeOverLifetime;
+        size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, 0.6f), new Keyframe(1f, 1.5f)));
+
+        var fade = ps.colorOverLifetime;
+        fade.enabled = true;
+        var gradient = new Gradient();
+        gradient.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.7f, 0.15f), new GradientAlphaKey(0f, 1f) });
+        fade.color = gradient;
+
+        var renderer = go.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Mesh;
+        renderer.mesh = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
+        renderer.sharedMaterial = GetOrCreateSteamMaterial();
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        return ps;
+    }
+
+    /// <summary>Unlit, transparent white for the steam puffs (URP particles shader).</summary>
+    static Material GetOrCreateSteamMaterial()
+    {
+        const string path = "Assets/Materials/Blockout/Steam.mat";
+        var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (existing != null) return existing;
+
+        var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        var mat = new Material(shader) { name = "Steam" };
+        mat.SetFloat("_Surface", 1f); // transparent
+        mat.SetFloat("_Blend", 0f); // alpha
+        mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        mat.SetFloat("_ZWrite", 0f);
+        mat.SetColor("_BaseColor", Color.white);
+        mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        mat.SetOverrideTag("RenderType", "Transparent");
+        mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        AssetDatabase.CreateAsset(mat, path);
+        return mat;
+    }
+
+    static Tray BuildTray(Transform root, int seat, List<string> errors)
     {
         float top = FondaSceneBuilder.CounterHeight;
         var trayMat = FondaSceneBuilder.GetOrCreateMaterial("Tray", new Color(0.85f, 0.85f, 0.80f));
@@ -376,17 +507,21 @@ public static class FondaCoreLoopBuilder
             slots[i] = socket;
         }
 
-        // The dish base sits under the slots. Visual only (no collider), it is not an ingredient.
-        var bunBase = CreateBaseVisual(tray.transform, "BunBase", new Vector3(BaseDiameter, 0.016f, BaseDiameter),
-            FondaSceneBuilder.GetOrCreateMaterial("DishBase_Bun", new Color(0.86f, 0.62f, 0.32f)));
-        var bowlBase = CreateBaseVisual(tray.transform, "BowlBase", new Vector3(BaseDiameter + 0.02f, 0.03f, BaseDiameter + 0.02f),
-            FondaSceneBuilder.GetOrCreateMaterial("DishBase_Bowl", new Color(0.92f, 0.92f, 0.95f)));
+        // The dish base sits under the slots, and the bun lid waits to close a correct dish. Visual only (no
+        // collider), they are not ingredients.
+        var bunBase = CreateDishVisual(tray.transform, "BunBase", "food_ingredient_bun_bottom", BunDiameter, 1f, errors);
+        var bowlBase = CreateDishVisual(tray.transform, "BowlBase", "bowl", BowlDiameter, BowlFill, errors);
+        var bunLid = CreateDishVisual(tray.transform, "BunLid", "food_ingredient_bun_top", BunDiameter, 1f, errors);
+
+        var steam = CreateSteam(tray.transform);
 
         var trayComponent = tray.AddComponent<Tray>();
         var so = new SerializedObject(trayComponent);
+        so.FindProperty("steam").objectReferenceValue = steam;
         so.FindProperty("order").objectReferenceValue = null; // closed until a customer sits down
         so.FindProperty("bunBase").objectReferenceValue = bunBase;
         so.FindProperty("bowlBase").objectReferenceValue = bowlBase;
+        so.FindProperty("bunLid").objectReferenceValue = bunLid;
         so.FindProperty("flashRenderer").objectReferenceValue = baseRenderer;
         var slotsProp = so.FindProperty("slots");
         slotsProp.arraySize = slots.Length;
@@ -396,15 +531,17 @@ public static class FondaCoreLoopBuilder
         return trayComponent;
     }
 
-    static GameObject CreateBaseVisual(Transform tray, string name, Vector3 size, Material material)
+    /// <summary>A KayKit piece of the dish resting on the tray; its "Top" child marks where the pile starts.</summary>
+    static GameObject CreateDishVisual(Transform tray, string name, string model, float diameter, float fill,
+        List<string> errors)
     {
-        var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        go.name = name;
+        var go = new GameObject(name);
         go.transform.SetParent(tray, false);
-        go.transform.localScale = new Vector3(size.x, size.y / 2f, size.z); // cylinder primitive is 2 units tall
-        go.transform.localPosition = new Vector3(0f, TrayBaseHeight + size.y / 2f, 0f);
-        go.GetComponent<Renderer>().sharedMaterial = material;
-        Object.DestroyImmediate(go.GetComponent<Collider>());
+        go.transform.localPosition = new Vector3(0f, TrayBaseHeight, 0f);
+        var size = AddModel(go.transform, model, diameter, errors);
+        var top = new GameObject("Top").transform;
+        top.SetParent(go.transform, false);
+        top.localPosition = new Vector3(0f, size.y * fill, 0f);
         go.SetActive(false);
         return go;
     }
@@ -576,19 +713,30 @@ public static class FondaCoreLoopBuilder
         public int MinCoins, MaxCoins;
         /// <summary>Recipe file names; null: any dish.</summary>
         public string[] Favorites;
+        /// <summary>How it takes a squirt of sauce, and what it says (GDD "Salsas", "Tipos de cliente").</summary>
+        public SauceReaction Sauce;
+        public string SauceLine;
     }
 
     // The GDD table (S2) with the tip ranges of A1, the tourist's longer meal (A2) and "lo de siempre" (A6).
     public static readonly CustomerProfileDef[] CustomerProfiles =
     {
-        new CustomerProfileDef { Type = "Office",  DisplayName = "Oficinista apurado", Patience = 0.7f, Eat = 1f, MinCoins = 0, MaxCoins = 3 },
-        new CustomerProfileDef { Type = "Grandpa", DisplayName = "Abuelito paciente",  Patience = 1.5f, Eat = 1f, MinCoins = 1, MaxCoins = 3, Favorites = new[] { "HamburguesaSola", "TazonDePapas" } },
-        new CustomerProfileDef { Type = "Child",   DisplayName = "Niño",               Patience = 1.0f, Eat = 1f, MinCoins = 1, MaxCoins = 2, Favorites = new[] { "TazonDePapas" } },
-        new CustomerProfileDef { Type = "Regular", DisplayName = "Habitual",           Patience = 1.0f, Eat = 1f, MinCoins = 2, MaxCoins = 3, OrderTitle = "¡Lo de siempre, doña!" },
-        new CustomerProfileDef { Type = "Worker",  DisplayName = "Trabajador de obra", Patience = 1.0f, Eat = 1f, MinCoins = 2, MaxCoins = 3, Favorites = new[] { "HamburguesaCompleta", "LomitoCompleto" } },
-        new CustomerProfileDef { Type = "Student", DisplayName = "Estudiante",         Patience = 1.2f, Eat = 1f, MinCoins = 1, MaxCoins = 2, Favorites = new[] { "HamburguesaSola", "TazonDePapas" } },
-        new CustomerProfileDef { Type = "Tourist", DisplayName = "Turista",            Patience = 1.3f, Eat = 2f, MinCoins = 0, MaxCoins = 3 },
-        new CustomerProfileDef { Type = "Stingy",  DisplayName = "Tacaño",             Patience = 1.0f, Eat = 1f, MinCoins = 0, MaxCoins = 1 },
+        new CustomerProfileDef { Type = "Office",  DisplayName = "Oficinista apurado", Patience = 0.7f, Eat = 1f, MinCoins = 0, MaxCoins = 3,
+            Sauce = SauceReaction.Annoyed, SauceLine = "¡Y yo con prisa!" },
+        new CustomerProfileDef { Type = "Grandpa", DisplayName = "Abuelito paciente",  Patience = 1.5f, Eat = 1f, MinCoins = 1, MaxCoins = 3, Favorites = new[] { "HamburguesaSola", "TazonDePapas" },
+            Sauce = SauceReaction.Indifferent, SauceLine = "¡Igualita que antes, doña!" },
+        new CustomerProfileDef { Type = "Child",   DisplayName = "Niño",               Patience = 1.0f, Eat = 1f, MinCoins = 1, MaxCoins = 2, Favorites = new[] { "TazonDePapas" },
+            Sauce = SauceReaction.Likes, SauceLine = "¡Jajajaja!" },
+        new CustomerProfileDef { Type = "Regular", DisplayName = "Habitual",           Patience = 1.0f, Eat = 1f, MinCoins = 2, MaxCoins = 3, OrderTitle = "¡Lo de siempre, doña!",
+            Sauce = SauceReaction.Indifferent, SauceLine = "¡Qué ofensa!… ja, ja" },
+        new CustomerProfileDef { Type = "Worker",  DisplayName = "Trabajador de obra", Patience = 1.0f, Eat = 1f, MinCoins = 2, MaxCoins = 3, Favorites = new[] { "HamburguesaCompleta", "LomitoCompleto" },
+            Sauce = SauceReaction.Annoyed, SauceLine = "Con la manga y listo." },
+        new CustomerProfileDef { Type = "Student", DisplayName = "Estudiante",         Patience = 1.2f, Eat = 1f, MinCoins = 1, MaxCoins = 2, Favorites = new[] { "HamburguesaSola", "TazonDePapas" },
+            Sauce = SauceReaction.Indifferent, SauceLine = "¡Esto va para la foto!" },
+        new CustomerProfileDef { Type = "Tourist", DisplayName = "Turista",            Patience = 1.3f, Eat = 2f, MinCoins = 0, MaxCoins = 3,
+            Sauce = SauceReaction.Likes, SauceLine = "¡Bravo! ¡Qué show!" },
+        new CustomerProfileDef { Type = "Stingy",  DisplayName = "Tacaño",             Patience = 1.0f, Eat = 1f, MinCoins = 0, MaxCoins = 1,
+            Sauce = SauceReaction.VeryAnnoyed, SauceLine = "¡Qué falta de respeto!" },
     };
 
     /// <summary>
@@ -627,6 +775,15 @@ public static class FondaCoreLoopBuilder
                 }
                 so.ApplyModifiedPropertiesWithoutUndo();
                 AssetDatabase.CreateAsset(asset, path);
+            }
+            // The sauce reaction is new: fill it in on profiles made before it, but never over a hand-tuned line.
+            var sauceSo = new SerializedObject(asset);
+            if (string.IsNullOrEmpty(sauceSo.FindProperty("sauceLine").stringValue))
+            {
+                sauceSo.FindProperty("sauceReaction").enumValueIndex = (int)def.Sauce;
+                sauceSo.FindProperty("sauceLine").stringValue = def.SauceLine;
+                sauceSo.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(asset);
             }
             if (asset.LookIndex < 0 || asset.LookIndex >= CustomerTypes.Length)
                 errors.Add(path + " has look index " + asset.LookIndex + "; it shows a random character.");
@@ -675,6 +832,11 @@ public static class FondaCoreLoopBuilder
         text.text = "Pedido";
         var back = Part(PrimitiveType.Quad, "Background", bubbleGo.transform, new Vector3(0f, 0f, 0.005f), new Vector3(0.64f, 0.22f, 1f), bubbleMat);
         back.transform.localRotation = Quaternion.identity;
+        // Where the ordered ingredients appear as small models, under the dish name (the text sits on top then).
+        var icons = new GameObject("Icons");
+        icons.transform.SetParent(bubbleGo.transform, false);
+        icons.transform.localPosition = new Vector3(0f, -0.055f, -0.02f);
+        icons.SetActive(false);
         return text;
     }
 
@@ -741,6 +903,7 @@ public static class FondaCoreLoopBuilder
         so.FindProperty("bodyRenderer").objectReferenceValue = bodyRenderer;
         so.FindProperty("faceRenderer").objectReferenceValue = faceRenderer;
         so.FindProperty("bubble").objectReferenceValue = bubble;
+        so.FindProperty("iconRow").objectReferenceValue = bubble.transform.Find("Icons");
         so.FindProperty("seatHeight").floatValue = FondaSketchBuilder.StoolHeight;
         var list = so.FindProperty("looks");
         list.arraySize = looks.Count;
@@ -786,10 +949,17 @@ public static class FondaCoreLoopBuilder
         door.localPosition = new Vector3(FondaSceneBuilder.DoorCenterX, 0f, FondaSceneBuilder.BackWallZ - 0.2f);
         door.localRotation = Quaternion.Euler(0f, 180f, 0f);
 
+        // Peak hour: with every seat taken, one more customer waits on foot here, facing the bar.
+        var waitingSpot = new GameObject("Waiting Spot").transform;
+        waitingSpot.SetParent(root, false);
+        waitingSpot.localPosition = new Vector3(WaitingXZ.x, 0f, WaitingXZ.y);
+        waitingSpot.rotation = seats[0].SeatPoint.rotation;
+
         var go = new GameObject("CustomerSpawner");
         go.transform.SetParent(root, false);
         var spawner = go.AddComponent<CustomerSpawner>();
         var so = new SerializedObject(spawner);
+        so.FindProperty("waitingSpot").objectReferenceValue = waitingSpot;
         so.FindProperty("customerPrefab").objectReferenceValue = prefab;
         so.FindProperty("door").objectReferenceValue = door;
         so.FindProperty("clock").objectReferenceValue = clock;

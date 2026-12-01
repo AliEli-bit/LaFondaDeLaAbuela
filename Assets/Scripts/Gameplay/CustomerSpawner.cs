@@ -20,8 +20,11 @@ namespace Fonda
         [SerializeField] FondaClock clock;
         [Tooltip("Types of customer (customer types S1). Empty: plain customers with a random look.")]
         [SerializeField] CustomerProfile[] profiles = Array.Empty<CustomerProfile>();
+        [Tooltip("Where a customer waits on foot when every seat is taken (peak hour). It takes the first seat that frees.")]
+        [SerializeField] Transform waitingSpot;
 
         readonly List<Customer> active = new List<Customer>();
+        readonly List<Customer> waiting = new List<Customer>();
         readonly List<bool> occupied = new List<bool>();
         readonly List<int> ingredientCounts = new List<int>();
         float untilNext;
@@ -31,8 +34,17 @@ namespace Fonda
         public event Action<Customer> CustomerServed;
         public event Action<Customer> CustomerRefused;
         public event Action<Customer> CustomerLeftAngry;
+        /// <summary>The first squirt of sauce a customer received, with how it took it.</summary>
+        public event Action<Customer, SauceReaction> CustomerSauced;
+        public event Action<Customer> CustomerCoinThrown;
 
         public IReadOnlyList<Customer> Active => active;
+        /// <summary>The customers waiting on foot, in the order they came.</summary>
+        public IReadOnlyList<Customer> Waiting => waiting;
+        public Transform WaitingSpot => waitingSpot;
+
+        /// <summary>The dishes on the menu, in order.</summary>
+        public IReadOnlyList<RecipeData> Menu => menu;
 
         void Start()
         {
@@ -49,20 +61,44 @@ namespace Fonda
 
         void Update()
         {
+            SeatWaiting(); // also after the time is up: those already inside still get their seat
             if (clock.HasEnded) return; // time is up: no more arrivals
             untilNext -= Time.deltaTime;
-            if (untilNext > 0f || active.Count >= clock.Settings.MaxCustomers(clock.Phase)) return;
+            if (untilNext > 0f) return;
 
-            occupied.Clear();
-            foreach (var seat in seats) occupied.Add(seat == null || !seat.IsFree);
-            int index = SeatRule.FirstFree(occupied);
-            if (index < 0) return; // every seat is taken: wait until one is freed
+            var settings = clock.Settings;
+            var phase = clock.Phase;
+            int free = FirstFreeSeat();
+            var action = ArrivalRule.Decide(active.Count - waiting.Count, settings.MaxCustomers(phase), free,
+                waiting.Count, waitingSpot != null ? settings.MaxWaiting(phase) : 0);
+            if (action == ArrivalAction.None) return; // wait until a seat is freed
 
             float t = clock.T;
-            Spawn(seats[index], t);
-            untilNext = clock.Settings.IntervalAt(t);
+            Spawn(action == ArrivalAction.Seat ? seats[free] : null, t);
+            untilNext = settings.IntervalAt(t);
         }
 
+        int FirstFreeSeat()
+        {
+            occupied.Clear();
+            foreach (var seat in seats) occupied.Add(seat == null || !seat.IsFree);
+            return SeatRule.FirstFree(occupied);
+        }
+
+        /// <summary>The customer who has waited longest on foot takes the first seat that frees.</summary>
+        void SeatWaiting()
+        {
+            if (waiting.Count == 0) return;
+            int free = FirstFreeSeat();
+            if (free < 0) return;
+            var customer = waiting[0];
+            waiting.RemoveAt(0);
+            if (customer == null) return;
+            seats[free].Claim(customer);
+            customer.AssignSeat(seats[free]);
+        }
+
+        /// <summary>A customer to a seat, or null to wait on foot at the waiting spot.</summary>
         void Spawn(BarSeat seat, float t)
         {
             var settings = clock.Settings;
@@ -73,19 +109,22 @@ namespace Fonda
                 : MenuRule.Candidates(ingredientCounts, target);
             var recipe = menu[candidates[Random.Range(0, candidates.Count)]];
             var customer = Instantiate(customerPrefab, door.position, door.rotation);
-            seat.Claim(customer);
+            seat?.Claim(customer);
             customer.Left += OnCustomerLeft;
             customer.Served += c => CustomerServed?.Invoke(c);
             customer.Refused += c => CustomerRefused?.Invoke(c);
             customer.LeftAngry += c => CustomerLeftAngry?.Invoke(c);
+            customer.Sauced += (c, reaction) => CustomerSauced?.Invoke(c, reaction);
+            customer.CoinThrown += c => CustomerCoinThrown?.Invoke(c);
             float patience = settings.PatienceAt(t), eat = settings.EatSeconds;
             if (profile != null)
             {
                 patience = profile.PatienceFor(patience);
                 eat = profile.EatFor(eat);
             }
-            customer.Init(recipe, seat, door.position, patience, eat, profile);
+            customer.Init(recipe, seat, door.position, patience, eat, profile, seat == null ? waitingSpot : null);
             active.Add(customer);
+            if (seat == null) waiting.Add(customer);
         }
 
         /// <summary>A type with a dish on the menu, by weight (customer types A4, A5). Null without types.</summary>
@@ -99,6 +138,7 @@ namespace Fonda
         void OnCustomerLeft(Customer customer)
         {
             active.Remove(customer);
+            waiting.Remove(customer);
             CustomerLeft?.Invoke(customer);
         }
     }

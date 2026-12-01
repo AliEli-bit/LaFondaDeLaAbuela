@@ -32,6 +32,8 @@ namespace Fonda
 
         public UnityEvent onFreed;
         public event Action<BarSeat> Freed;
+        /// <summary>A customer sat down and ordered this dish; the tray is open for it.</summary>
+        public event Action<RecipeData> OrderOpened;
         /// <summary>A customer left this many coins (always 1 or more) by the tray (feedback S4).</summary>
         public event Action<BarSeat, int> TipLeft;
 
@@ -48,6 +50,7 @@ namespace Fonda
             if (tray == null) return;
             tray.OrderCorrect += OnOrderCorrect;
             tray.OrderWrong += OnOrderWrong;
+            tray.ExtrasChanged += OnExtrasChanged;
         }
 
         void OnDisable()
@@ -55,19 +58,22 @@ namespace Fonda
             if (tray == null) return;
             tray.OrderCorrect -= OnOrderCorrect;
             tray.OrderWrong -= OnOrderWrong;
+            tray.ExtrasChanged -= OnExtrasChanged;
         }
 
         /// <summary>
         /// Drops the tip of a customer who is leaving: coins by the patience left when served, none if they left angry.
         /// Coins nobody picks up just stay on the bar (S4). <paramref name="bonusCoins"/> is the combo bonus (combo S2).
         /// </summary>
-        public List<TipCoin> LeaveTip(CustomerCycle cycle, int bonusCoins = 0, CustomerProfile profile = null)
+        public List<TipCoin> LeaveTip(CustomerCycle cycle, int bonusCoins = 0, CustomerProfile profile = null,
+            float tipMultiplier = 1f)
         {
             var dropped = new List<TipCoin>();
             if (coinPrefab == null || coinSpot == null) return dropped;
             int count = profile != null
                 ? TipRule.CoinsFor(cycle, profile.MinCoins, profile.MaxCoins) // the type's tip (customer types A1)
                 : TipRule.CoinsFor(cycle, minCoins, maxCoins);
+            count = SauceRule.ScaleCoins(count, tipMultiplier); // sauce: pleased customers tip more, annoyed ones less
             if (count > 0) count += Mathf.Max(0, bonusCoins); // an angry customer leaves nothing, combo or not
             for (int i = 0; i < count; i++)
             {
@@ -90,6 +96,7 @@ namespace Fonda
         public void OpenOrder(RecipeData order)
         {
             if (tray != null) tray.SetOrder(order);
+            OrderOpened?.Invoke(order);
         }
 
         /// <summary>The customer stood up: close the tray and announce that the seat is free.</summary>
@@ -116,6 +123,11 @@ namespace Fonda
             yield return null;
             while (tray != null && tray.IsDelivering) yield return null;
             if (tray != null) tray.SetOrder(null);
+        }
+
+        void OnExtrasChanged(IReadOnlyList<IngredientData> extras)
+        {
+            if (Occupant != null) Occupant.ShowExtras(extras);
         }
 
         void OnOrderWrong(RecipeData _)
