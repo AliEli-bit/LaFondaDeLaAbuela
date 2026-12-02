@@ -16,8 +16,9 @@ namespace Fonda
 
     /// <summary>
     /// Steps of the tutorial of scene 1 (GDD §4): build, deliver, collect. Pure rules, driven by the game's events.
-    /// A customer who leaves without being served sends the tutorial back to waiting; the tutorial ends with the first
-    /// tip in the jar, or when scene 1 is over, whichever comes first.
+    /// A customer who leaves without being served, or who is served but leaves no coins, sends the tutorial back to
+    /// waiting, and the next customer teaches build, deliver and collect again. The tutorial ends with the first tip in
+    /// the jar, or when scene 1 is over, whichever comes first.
     /// </summary>
     public sealed class TutorialFlow
     {
@@ -49,10 +50,14 @@ namespace Fonda
             if (Step == TutorialStep.Collect) Step = TutorialStep.Done;
         }
 
-        /// <summary>A seat was freed. If its customer never got the dish (patience ran out), wait for the next one.</summary>
+        /// <summary>
+        /// A seat was freed. If its customer never got the dish (patience ran out), or got it but left no coins (the tip
+        /// was zero, so <see cref="TipLeft"/> never came), wait for the next one. After coins were left it stays on
+        /// <see cref="TutorialStep.Collect"/>.
+        /// </summary>
         public void SeatFreed()
         {
-            if (Step == TutorialStep.Assemble) Step = TutorialStep.WaitingForCustomer;
+            if (Step == TutorialStep.Assemble || Step == TutorialStep.Delivered) Step = TutorialStep.WaitingForCustomer;
         }
 
         /// <summary>The Fonda clock moved to another scene: past the opening the tutorial is over.</summary>
