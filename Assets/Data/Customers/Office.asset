@@ -21,3 +21,5 @@ MonoBehaviour:
   favorites: []
   orderTitle: 
   weight: 1
+  sauceReaction: 2
+  sauceLine: "\xA1Y yo con prisa!"

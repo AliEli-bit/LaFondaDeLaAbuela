@@ -19,6 +19,8 @@ namespace Fonda
 
         /// <summary>The new scene, raised when the shift moves from one scene to the next (including to Closed).</summary>
         public event Action<ShiftPhase> PhaseChanged;
+        /// <summary>Raised when the shift starts running (the first time the clock is enabled), e.g. for her opening line.</summary>
+        public event Action Started;
         /// <summary>Raised once, when the time of the shift runs out.</summary>
         public event Action Ended;
 
@@ -41,7 +43,11 @@ namespace Fonda
             UpdateHands();
         }
 
-        void Start() => Debug.Log("[FondaClock] Empieza el turno: " + PhaseName(Phase) + " (" + settings.ShiftSeconds + " s)");
+        void Start()
+        {
+            Debug.Log("[FondaClock] Empieza el turno: " + PhaseName(Phase) + " (" + settings.ShiftSeconds + " s)");
+            Started?.Invoke();
+        }
 
         void Update()
         {

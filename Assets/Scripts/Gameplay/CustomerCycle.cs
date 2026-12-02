@@ -71,6 +71,15 @@ namespace Fonda
             return true;
         }
 
+        /// <summary>Gives or takes patience while the customer waits, never above the maximum or below zero (sauce).</summary>
+        public void AddPatience(float delta)
+        {
+            if (State != CustomerState.Waiting) return;
+            Patience += delta;
+            if (Patience > MaxPatience) Patience = MaxPatience;
+            if (Patience < 0f) Patience = 0f;
+        }
+
         public void Tick(float dt)
         {
             if (dt <= 0f) return;

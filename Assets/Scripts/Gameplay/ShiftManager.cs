@@ -40,6 +40,7 @@ namespace Fonda
             spawner.CustomerServed += OnCustomerServed;
             spawner.CustomerRefused += OnComboBroken;
             spawner.CustomerLeftAngry += OnComboBroken;
+            spawner.CustomerSauced += OnSauced;
         }
 
         void OnDisable()
@@ -50,6 +51,7 @@ namespace Fonda
             spawner.CustomerServed -= OnCustomerServed;
             spawner.CustomerRefused -= OnComboBroken;
             spawner.CustomerLeftAngry -= OnComboBroken;
+            spawner.CustomerSauced -= OnSauced;
         }
 
         void OnCustomerServed(Customer customer)
@@ -67,6 +69,11 @@ namespace Fonda
             Debug.Log("[ShiftManager] Entrega " + (fast ? "rápida" : "lenta") + ": combo ×" + count +
                       (bonus > 0 ? " (+" + bonus + " moneda(s))" : ""));
             Delivered?.Invoke(customer, count);
+        }
+
+        void OnSauced(Customer _, SauceReaction reaction)
+        {
+            if (SauceRule.BreaksCombo(reaction)) OnComboBroken(_);
         }
 
         void OnComboBroken(Customer _)

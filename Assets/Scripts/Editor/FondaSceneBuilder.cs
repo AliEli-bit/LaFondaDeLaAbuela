@@ -94,6 +94,11 @@ public static class FondaSceneBuilder
         var fondaRoot = BuildBlockout();
         FondaSketchBuilder.BuildDressing(fondaRoot, errors);
         FondaCoreLoopBuilder.Build(fondaRoot, errors);
+        FondaSauceBuilder.Build(fondaRoot, errors);
+        FondaMenuBuilder.Build(fondaRoot, errors); // after the gameplay: it pauses the clock and spawner
+        FondaNotebookBuilder.Build(fondaRoot, errors); // the notebook and its tutorial listen to the gameplay
+        FondaVoiceBuilder.Build(fondaRoot, errors); // her voice listens to the gameplay too
+        FondaHandsBuilder.Build(rig, errors); // her hands replace the controller models
 
         Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
         bool saved = EditorSceneManager.SaveScene(scene, ScenePath);

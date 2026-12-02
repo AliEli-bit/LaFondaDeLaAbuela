@@ -41,5 +41,32 @@ namespace Fonda
             }
             return placed.Count == required.Count ? TrayEvaluation.Correct : TrayEvaluation.Incomplete;
         }
+
+        /// <summary>
+        /// The placed ingredients that are not part of the order (not ordered, or more copies than ordered), in the
+        /// order they were placed. An occupant that is not an identifiable ingredient has nothing to show and is skipped.
+        /// </summary>
+        public static List<IngredientData> Extras(IReadOnlyList<IngredientData> required, IReadOnlyList<IngredientData> placed)
+        {
+            var extras = new List<IngredientData>();
+            if (placed == null) return extras;
+
+            var remaining = new Dictionary<IngredientData, int>();
+            if (required != null)
+                foreach (var r in required)
+                {
+                    if (r == null) continue;
+                    remaining.TryGetValue(r, out var n);
+                    remaining[r] = n + 1;
+                }
+
+            foreach (var p in placed)
+            {
+                if (p == null) continue;
+                if (remaining.TryGetValue(p, out var n) && n > 0) remaining[p] = n - 1;
+                else extras.Add(p);
+            }
+            return extras;
+        }
     }
 }

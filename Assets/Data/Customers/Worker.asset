@@ -23,3 +23,5 @@ MonoBehaviour:
   - {fileID: 11400000, guid: b1365a51fe4de4c31abace9bf13e17c9, type: 2}
   orderTitle: 
   weight: 1
+  sauceReaction: 2
+  sauceLine: Con la manga y listo.

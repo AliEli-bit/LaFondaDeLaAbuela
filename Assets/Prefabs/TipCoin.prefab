@@ -285,3 +285,4 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Fonda.Runtime::Fonda.TipCoin
   value: 1
+  throwSpeed: 1.5

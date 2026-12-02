@@ -5,7 +5,7 @@ namespace Fonda
 {
     /// <summary>
     /// A type of customer (customer types S1-S2): its Blender look, patience, favourite dishes, tip, eating time and how
-    /// often it comes in. Sauce reactions, phrases and voice are left for their own features (A7).
+    /// often it comes in. The sauce reaction is here; phrases and voice are left for their own features (A7).
     /// </summary>
     [CreateAssetMenu(fileName = "CustomerProfile", menuName = "Fonda/Customer Profile")]
     public class CustomerProfile : ScriptableObject
@@ -27,6 +27,10 @@ namespace Fonda
         [SerializeField] string orderTitle;
         [Tooltip("How often this type comes in, relative to the others (A5).")]
         [SerializeField, Min(0f)] float weight = 1f;
+        [Tooltip("How this type takes a squirt of sauce: likes it, does not care, is annoyed or doubly annoyed.")]
+        [SerializeField] SauceReaction sauceReaction = SauceReaction.Indifferent;
+        [Tooltip("What the customer says when sauce lands on it.")]
+        [SerializeField] string sauceLine;
 
         public string DisplayName => displayName;
         public int LookIndex => lookIndex;
@@ -37,6 +41,10 @@ namespace Fonda
         public IReadOnlyList<RecipeData> Favorites => favorites;
         public string OrderTitle => orderTitle;
         public float Weight => weight;
+        public SauceReaction SauceReaction => sauceReaction;
+        /// <summary>True when this type leaves little: at most two coins even with full patience (the child, the student, the stingy).</summary>
+        public bool LeavesLittle => maxCoins <= 2;
+        public string SauceLine => sauceLine;
 
         /// <summary>This type's patience for the patience the Fonda clock gives now.</summary>
         public float PatienceFor(float clockPatience) => clockPatience * patienceMultiplier;

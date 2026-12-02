@@ -95,6 +95,7 @@ RectTransform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 9109835154019485228}
+  - {fileID: 4958399421367493984}
   m_Father: {fileID: 8133349205845697600}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
@@ -324,6 +325,9 @@ MonoBehaviour:
   bodyRenderer: {fileID: 0}
   faceRenderer: {fileID: 0}
   bubble: {fileID: 8620342419192229449}
+  iconRow: {fileID: 4958399421367493984}
+  iconSize: 0.11
+  iconSpacing: 0.15
   looks:
   - Root: {fileID: 442409895587182991}
     Hips: {fileID: 941516707863684156}
@@ -414,6 +418,37 @@ MonoBehaviour:
   - {r: 0.35, g: 0.6, b: 0.45, a: 1}
   - {r: 0.85, g: 0.55, b: 0.25, a: 1}
   - {r: 0.5, g: 0.4, b: 0.7, a: 1}
+--- !u!1 &7038508489344994082
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4958399421367493984}
+  m_Layer: 0
+  m_Name: Icons
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!4 &4958399421367493984
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7038508489344994082}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: -0.055, z: -0.02}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 8836837040512403540}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &9165100781129977377
 GameObject:
   m_ObjectHideFlags: 0

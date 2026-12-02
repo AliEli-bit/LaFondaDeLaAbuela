@@ -21,3 +21,5 @@ MonoBehaviour:
   favorites: []
   orderTitle: "\xA1Lo de siempre, do\xF1a!"
   weight: 1
+  sauceReaction: 1
+  sauceLine: "\xA1Qu\xE9 ofensa!\u2026 ja, ja"
