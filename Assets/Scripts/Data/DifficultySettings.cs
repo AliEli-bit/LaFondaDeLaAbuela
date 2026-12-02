@@ -46,6 +46,9 @@ namespace Fonda
         [SerializeField] int comboCoinsPerStep = 1;
         [SerializeField] int comboMaxBonusCoins = 2;
 
+        [Header("Sauce: what the first squirt does, by how the customer takes it")]
+        [SerializeField] SauceBalance sauce = new SauceBalance();
+
         [Header("Wall clock (hours of the day)")]
         [SerializeField] float startHour = 15f;
         [SerializeField] float endHour = 20f;
@@ -56,6 +59,7 @@ namespace Fonda
         public float ComboFastAbove => comboFastAbove;
         public int ComboCoinsPerStep => comboCoinsPerStep;
         public int ComboMaxBonusCoins => comboMaxBonusCoins;
+        public SauceBalance Sauce => sauce;
 
         public float IntervalAt(float t) => Mathf.Lerp(intervalStart, intervalEnd, Mathf.Clamp01(t));
         public float PatienceAt(float t) => Mathf.Lerp(patienceStart, patienceEnd, Mathf.Clamp01(t));

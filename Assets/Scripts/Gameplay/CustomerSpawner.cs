@@ -122,7 +122,8 @@ namespace Fonda
                 patience = profile.PatienceFor(patience);
                 eat = profile.EatFor(eat);
             }
-            customer.Init(recipe, seat, door.position, patience, eat, profile, seat == null ? waitingSpot : null);
+            customer.Init(recipe, seat, door.position, patience, eat, profile, seat == null ? waitingSpot : null,
+                settings.Sauce);
             active.Add(customer);
             if (seat == null) waiting.Add(customer);
         }

@@ -86,6 +86,7 @@ namespace Fonda
 
         Vector3 door;
         Transform waitSpot;
+        SauceBalance sauceBalance;
         bool seated;
         bool released;
         CustomerLook look;
@@ -96,11 +97,13 @@ namespace Fonda
         /// <summary>
         /// Sets the customer on its way to a seat it has already claimed. With no seat (every one is taken) it goes to
         /// <paramref name="waitingSpot"/> and waits on foot, its patience not running, until <see cref="AssignSeat"/>.
+        /// <paramref name="sauce"/> is the shift's sauce balance (null: the GDD defaults).
         /// </summary>
         public void Init(RecipeData order, BarSeat seat, Vector3 doorPosition, float patienceSeconds, float eatSeconds,
-            CustomerProfile profile = null, Transform waitingSpot = null)
+            CustomerProfile profile = null, Transform waitingSpot = null, SauceBalance sauce = null)
         {
             Order = order;
+            sauceBalance = sauce;
             Profile = profile;
             Seat = seat;
             waitSpot = waitingSpot;
@@ -165,21 +168,21 @@ namespace Fonda
         Coroutine reaction, hop, duck;
 
         /// <summary>
-        /// A squirt of sauce landed on the customer sitting at the bar. It reacts by its type; the first squirt also
-        /// changes its patience and tip and may break the combo (see <see cref="SauceRule"/>).
+        /// A squirt of sauce landed on the customer, at the bar or on foot (walking in, or waiting for a seat). It reacts
+        /// by its type; the first squirt also changes its tip and may break the combo (see <see cref="SauceRule"/>), and
+        /// its patience if it is waiting for its dish (a customer on foot has none running yet, so only the tip changes).
         /// </summary>
         public void ReceiveSauce()
         {
-            if (Cycle == null || Seat == null) return;
-            if (Cycle.State != CustomerState.Waiting && Cycle.State != CustomerState.Eating) return;
+            if (Cycle == null || Cycle.State == CustomerState.Leaving) return;
 
             var how = Profile != null ? Profile.SauceReaction : SauceReaction.Indifferent;
             bool first = !HasBeenSauced;
             HasBeenSauced = true;
             if (first)
             {
-                Cycle.AddPatience(SauceRule.PatienceChange(how, Cycle.MaxPatience));
-                TipMultiplier = SauceRule.TipMultiplier(how);
+                Cycle.AddPatience(SauceRule.PatienceChange(how, Cycle.MaxPatience, sauceBalance));
+                TipMultiplier = SauceRule.TipMultiplier(how, sauceBalance);
                 UpdateFace();
                 Debug.Log("[Customer] Le cae salsa a " + (Profile != null ? Profile.DisplayName : "un cliente") + ": " + how +
                           " (paciencia " + Cycle.Patience.ToString("0.0") + "/" + Cycle.MaxPatience.ToString("0.0") +

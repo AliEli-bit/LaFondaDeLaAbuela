@@ -73,6 +73,25 @@ namespace Fonda.Tests
         }
 
         [UnityTest]
+        public IEnumerator StandingCustomer_TakesSauce_ItsTipChanges_ButItsPatienceStaysStill()
+        {
+            var spot = spawner.WaitingSpot;
+            var customer = NewCustomer("Office", null, spot.position, 40f, spot); // the office worker is annoyed by sauce
+            SauceReaction? reported = null;
+            customer.Sauced += (_, how) => reported = how;
+            yield return null;
+            Assert.IsTrue(customer.IsStandingByTheDoor);
+
+            customer.ReceiveSauce();
+
+            Assert.IsTrue(customer.HasBeenSauced, "a customer on foot takes the squirt too");
+            Assert.AreEqual(SauceReaction.Annoyed, reported);
+            Assert.AreEqual(SauceRule.AnnoyedTip, customer.TipMultiplier, 1e-4f);
+            Assert.AreEqual(customer.Cycle.MaxPatience, customer.Cycle.Patience, 1e-4f, "no patience runs on foot, so none is lost");
+            Object.Destroy(customer.gameObject);
+        }
+
+        [UnityTest]
         public IEnumerator PeakHour_TheFourthCustomerWaitsOnFoot_AndTakesTheFirstSeatThatFrees()
         {
             // A shift that is peak hour from the start, with quick arrivals and a lot of patience.

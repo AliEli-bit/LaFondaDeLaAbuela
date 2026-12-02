@@ -93,6 +93,10 @@ namespace Fonda
         {
             Unsubscribe();
             busy = false;
+            // Disabling stops the bounces: put each model back at rest so none is left mid-hop.
+            foreach (var pair in bounces)
+                if (pair.Key != null) pair.Key.localPosition = pair.Value.rest;
+            bounces.Clear();
         }
 
         /// <summary>
@@ -224,21 +228,41 @@ namespace Fonda
                 steam.Play();
             }
             var model = ingredient != null ? ingredient.GetComponentInChildren<MeshRenderer>() : null;
-            if (model != null && bounceHeight > 0f && bounceSeconds > 0f) StartCoroutine(Bounce(model.transform));
+            if (model == null || bounceHeight <= 0f || bounceSeconds <= 0f) return;
+            var t = model.transform;
+            // The same ingredient landing again mid-bounce (taken out and put back): stop the old bounce at its rest
+            // position first, or the new one would take the mid-hop height as rest and leave the model floating.
+            if (bounces.TryGetValue(t, out var running))
+            {
+                if (running.routine != null) StopCoroutine(running.routine);
+                t.localPosition = running.rest;
+                bounces.Remove(t);
+            }
+            var bounce = new RunningBounce { rest = t.localPosition };
+            bounces[t] = bounce;
+            bounce.routine = StartCoroutine(Bounce(t, bounce));
         }
 
-        IEnumerator Bounce(Transform model)
+        sealed class RunningBounce
         {
-            var rest = model.localPosition;
+            public Vector3 rest;
+            public Coroutine routine;
+        }
+
+        readonly Dictionary<Transform, RunningBounce> bounces = new Dictionary<Transform, RunningBounce>();
+
+        IEnumerator Bounce(Transform model, RunningBounce bounce)
+        {
             for (float t = 0f; t < bounceSeconds; t += Time.deltaTime)
             {
-                if (model == null) yield break; // the dish was served and emptied meanwhile
+                if (model == null) { bounces.Remove(model); yield break; } // the dish was served and emptied meanwhile
                 float k = t / bounceSeconds;
                 float hop = bounceHeight * (1f - k) * (1f - k) * Mathf.Abs(Mathf.Sin(k * Mathf.PI * 2.5f));
-                model.localPosition = rest + Vector3.up * hop;
+                model.localPosition = bounce.rest + Vector3.up * hop;
                 yield return null;
             }
-            if (model != null) model.localPosition = rest;
+            if (model != null) model.localPosition = bounce.rest;
+            bounces.Remove(model);
         }
 
         void UpdateExtras(List<IngredientData> now)

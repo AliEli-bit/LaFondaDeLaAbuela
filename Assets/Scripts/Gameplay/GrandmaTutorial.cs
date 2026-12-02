@@ -29,9 +29,6 @@ namespace Fonda
         bool subscribed;
         int current = -1; // seat whose customer the tutorial is following
 
-        /// <summary>The grandma says this line: the notebook shows it and her voice (S7) can play it.</summary>
-        public event Action<TutorialStep, string> LineSaid;
-
         public TutorialStep Step => flow.Step;
 
         void OnEnable()
@@ -150,22 +147,22 @@ namespace Fonda
             switch (flow.Step)
             {
                 case TutorialStep.WaitingForCustomer:
-                    Say(TutorialStep.WaitingForCustomer, "¡A ver, a ver, a trabajar!", "Ya viene el primer cliente.", null, null);
+                    Say("¡A ver, a ver, a trabajar!", "Ya viene el primer cliente.", null, null);
                     break;
                 case TutorialStep.Assemble:
                     if (order == null) goto case TutorialStep.WaitingForCustomer;
                     extras.TryGetValue(trays[current], out var wrong);
                     bool hasExtra = wrong != null && wrong.Count > 0;
-                    Say(TutorialStep.Assemble, order.DisplayName,
+                    Say(order.DisplayName,
                         hasExtra ? "¡Eso no lo pidió! Sacalo de la bandeja."
                                  : "A ver… " + order.DisplayName.ToLowerInvariant() + ".\nAgarrá lo que pide y soltalo en la bandeja.",
                         order.Ingredients, wrong);
                     break;
                 case TutorialStep.Delivered:
-                    Say(TutorialStep.Delivered, "¡Listo!", "El cliente toma su plato.\nYa te va a pagar.", null, null);
+                    Say("¡Listo!", "El cliente toma su plato.\nYa te va a pagar.", null, null);
                     break;
                 case TutorialStep.Collect:
-                    Say(TutorialStep.Collect, "A cobrar", "Agarrá las monedas y echalas al frasco.", null, null);
+                    Say("A cobrar", "Agarrá las monedas y echalas al frasco.", null, null);
                     break;
                 default:
                     book.ShowMenu(spawner != null ? spawner.Menu : null);
@@ -173,16 +170,7 @@ namespace Fonda
             }
         }
 
-        string lastLine;
-
-        void Say(TutorialStep step, string title, string text, IReadOnlyList<IngredientData> ingredients,
-            IReadOnlyList<IngredientData> wrong)
-        {
+        void Say(string title, string text, IReadOnlyList<IngredientData> ingredients, IReadOnlyList<IngredientData> wrong) =>
             book.ShowStep(title, text, ingredients, wrong);
-            string said = title + "|" + text;
-            if (said == lastLine) return; // the same line again (an extra moved): do not repeat it for the voice
-            lastLine = said;
-            LineSaid?.Invoke(step, text);
-        }
     }
 }

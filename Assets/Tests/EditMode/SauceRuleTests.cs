@@ -27,6 +27,37 @@ namespace Fonda.Tests
         }
 
         [Test]
+        public void ABalance_OverridesTheDefaults()
+        {
+            var balance = new SauceBalance { likesPatience = 0.5f, annoyedPatience = 0.1f, veryAnnoyedPatience = 0.3f,
+                likesTip = 2f, annoyedTip = 0.9f, veryAnnoyedTip = 0.25f };
+
+            Assert.AreEqual(10f, SauceRule.PatienceChange(SauceReaction.Likes, 20f, balance), 1e-4f);
+            Assert.AreEqual(-2f, SauceRule.PatienceChange(SauceReaction.Annoyed, 20f, balance), 1e-4f);
+            Assert.AreEqual(-6f, SauceRule.PatienceChange(SauceReaction.VeryAnnoyed, 20f, balance), 1e-4f);
+            Assert.AreEqual(0f, SauceRule.PatienceChange(SauceReaction.Indifferent, 20f, balance), 1e-4f);
+            Assert.AreEqual(2f, SauceRule.TipMultiplier(SauceReaction.Likes, balance), 1e-4f);
+            Assert.AreEqual(0.9f, SauceRule.TipMultiplier(SauceReaction.Annoyed, balance), 1e-4f);
+            Assert.AreEqual(0.25f, SauceRule.TipMultiplier(SauceReaction.VeryAnnoyed, balance), 1e-4f);
+            Assert.AreEqual(1f, SauceRule.TipMultiplier(SauceReaction.Indifferent, balance), 1e-4f);
+        }
+
+        [Test]
+        public void TheShiftSettings_StartWithTheGddSauceValues()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<DifficultySettings>("Assets/Data/DifficultySettings.asset");
+            Assert.IsNotNull(settings);
+            var sauce = settings.Sauce;
+            Assert.IsNotNull(sauce);
+            Assert.AreEqual(SauceRule.LikesPatience, sauce.likesPatience, 1e-4f);
+            Assert.AreEqual(SauceRule.AnnoyedPatience, sauce.annoyedPatience, 1e-4f);
+            Assert.AreEqual(SauceRule.VeryAnnoyedPatience, sauce.veryAnnoyedPatience, 1e-4f);
+            Assert.AreEqual(SauceRule.LikesTip, sauce.likesTip, 1e-4f);
+            Assert.AreEqual(SauceRule.AnnoyedTip, sauce.annoyedTip, 1e-4f);
+            Assert.AreEqual(SauceRule.VeryAnnoyedTip, sauce.veryAnnoyedTip, 1e-4f);
+        }
+
+        [Test]
         public void OnlyAnnoyedCustomers_BreakTheCombo()
         {
             Assert.IsFalse(SauceRule.BreaksCombo(SauceReaction.Likes));
