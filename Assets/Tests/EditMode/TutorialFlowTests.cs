@@ -41,7 +41,21 @@ namespace Fonda.Tests
         }
 
         [Test]
-        public void TheSeatFreedAfterTheDish_DoesNotRewind()
+        public void AServedCustomerWhoLeavesNoCoins_SendsItBackToWaiting()
+        {
+            var flow = new TutorialFlow();
+            flow.CustomerSat();
+            flow.DishDelivered();
+
+            flow.SeatFreed(); // the served customer stands up without leaving coins: TipLeft never comes
+            Assert.AreEqual(TutorialStep.WaitingForCustomer, flow.Step);
+
+            flow.CustomerSat();
+            Assert.AreEqual(TutorialStep.Assemble, flow.Step, "the next customer teaches the build again");
+        }
+
+        [Test]
+        public void TheSeatFreedAfterTheCoins_DoesNotRewind()
         {
             var flow = new TutorialFlow();
             flow.CustomerSat();
