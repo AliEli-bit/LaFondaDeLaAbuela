@@ -31,7 +31,7 @@ namespace Fonda.Tests
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
             yield return null;
             foreach (var spawner in Object.FindObjectsByType<CustomerSpawner>(FindObjectsSortMode.None)) spawner.enabled = false;
-            foreach (var s in Object.FindObjectsByType<ShiftManager>(FindObjectsSortMode.None)) s.enabled = false;
+            foreach (var manager in Object.FindObjectsByType<ShiftManager>(FindObjectsSortMode.None)) manager.enabled = false;
             foreach (var customer in Object.FindObjectsByType<Customer>(FindObjectsSortMode.None)) Object.Destroy(customer.gameObject);
             yield return null;
 
@@ -70,12 +70,13 @@ namespace Fonda.Tests
             return new Vector3(box.center.x, box.max.y - 0.2f, box.center.z);
         }
 
-        /// <summary>Throws an ingredient at the customer's upper body from the player's side of the bar.</summary>
+        /// <summary>Throws an ingredient at the customer's upper body.</summary>
         static GameObject Throw(string ingredient, Customer customer, float speed)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Ingredients/" + ingredient + ".prefab");
             var target = Chest(customer);
-            var from = target + Vector3.back * 0.5f; // between the bar and the customer, over the bar top
+            // From the customer's side, clear of the trays, whose slots would catch an ingredient released over them.
+            var from = target + Vector3.left * 0.5f;
             var food = Object.Instantiate(prefab, from, Quaternion.identity);
             var body = food.GetComponent<Rigidbody>();
             body.useGravity = false;
@@ -183,7 +184,7 @@ namespace Fonda.Tests
             yield return null;
 
             var target = Chest(customer);
-            var from = target + Vector3.back * 0.5f;
+            var from = target + Vector3.left * 0.5f; // clear of the trays, as in Throw
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Ingredients/Medallon.prefab");
             var food = Object.Instantiate(prefab, from, Quaternion.identity);
             handGo.transform.position = from;
