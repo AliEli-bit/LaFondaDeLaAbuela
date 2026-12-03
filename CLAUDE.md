@@ -86,20 +86,27 @@ Implementar de forma **parametrizable** (ScriptableObjects o campos serializados
 - Solo cuenta el primer chorro que recibe cada cliente; los siguientes son solo reacción. Así no se puede exprimir la propina del turista.
 - Las botellas no se acaban. Si se caen, vuelven solas a su lugar, igual que los ingredientes.
 
+**Comida lanzada (confirmado por el autor: "según el tipo de cliente"):**
+- Si el jugador le tira un ingrediente a un comensal sentado (a 1,5 m/s o más, sin tenerlo en la mano), el comensal reacciona según su tipo, **igual que con la salsa**: mismos valores de le gusta / le da igual / le molesta (ver arriba y la tabla de "Tipos de cliente").
+- Si le gusta, salta en el asiento; si no, se agacha y niega con la cabeza. Cada tipo dice su propia frase.
+- Solo cuenta el primer ingrediente que recibe cada cliente; los siguientes son solo reacción.
+- La salsa y la comida cuentan por separado: un cliente puede recibir el efecto de las dos una vez cada una, y los multiplicadores de propina se multiplican entre sí.
+- El ingrediente no se pierde: rebota y el dispensador sigue reponiendo. La abuela responde con las mismas frases que con la salsa.
+
 **Tipos de cliente (todo tipo de gente):**
 - **Variedad visual:** niños, jóvenes, adultos y abuelitos, con distintas alturas, contexturas, tonos de piel, ropa y accesorios (sombrero, gorra, lentes, casco de obra, audífonos, maletín). Salen todos de la misma figura simple (cuerpo y cabeza), cambiando tamaño, color y accesorio, así que son baratos en el Quest.
-- **Comportamiento:** cada tipo es un `CustomerProfile` (ScriptableObject) con multiplicador de paciencia, platos favoritos, multiplicador de propina, tiempo comiendo, reacción a la salsa y frases. Valores iniciales propuestos:
+- **Comportamiento:** cada tipo es un `CustomerProfile` (ScriptableObject) con multiplicador de paciencia, platos favoritos, multiplicador de propina, tiempo comiendo, reacción a la salsa y a la comida lanzada, y frases. Valores iniciales propuestos:
 
-| Tipo | Paciencia | Pide | Propina | Si le cae salsa | Efecto de la salsa |
-|---|---|---|---|---|---|
-| Oficinista apurado | ×0,7 | cualquiera | buena si es rápido | mira el reloj y se limpia a toda prisa | le molesta |
-| Abuelito paciente | ×1,5 | hamburguesa sola, tazón de papas | normal | se ríe y dice *"¡igualita que antes, doña!"* | le da igual |
-| Niño | ×1,0 | siempre tazón de papas | monedas chicas | se ríe a carcajadas | le gusta |
-| Habitual | ×1,0 | *"lo de siempre"* (sin globo; la abuela da la pista) | buena | se hace el ofendido y después se ríe | le da igual |
-| Trabajador de obra | ×1,0 | platos completos | generosa | se limpia con la manga y sigue esperando | le molesta |
-| Estudiante | ×1,2 | hamburguesa sola, tazón de papas | chica | saca una foto de la mancha | le da igual |
-| Turista | ×1,3 | cualquiera; se queda más tiempo comiendo porque le saca foto al plato | variable | aplaude, cree que es parte del show | le gusta |
-| Tacaño | ×1,0 | cualquiera | la peor | se ofende muchísimo | le molesta el doble |
+| Tipo | Paciencia | Pide | Propina | Si le cae salsa | Si le tiran comida | Efecto de la salsa y la comida |
+|---|---|---|---|---|---|---|
+| Oficinista apurado | ×0,7 | cualquiera | buena si es rápido | mira el reloj y se limpia a toda prisa | *"¡Mi camisa! ¡Y tengo reunión!"* | le molesta |
+| Abuelito paciente | ×1,5 | hamburguesa sola, tazón de papas | normal | se ríe y dice *"¡igualita que antes, doña!"* | *"¡Como en mis tiempos, doña!"* | le da igual |
+| Niño | ×1,0 | siempre tazón de papas | monedas chicas | se ríe a carcajadas | *"¡Guerra de comida! ¡Jajaja!"* | le gusta |
+| Habitual | ×1,0 | *"lo de siempre"* (sin globo; la abuela da la pista) | buena | se hace el ofendido y después se ríe | *"¿Esa es la entrada, doña?… ja, ja"* | le da igual |
+| Trabajador de obra | ×1,0 | platos completos | generosa | se limpia con la manga y sigue esperando | *"¡Ey, que esto no es la obra!"* | le molesta |
+| Estudiante | ×1,2 | hamburguesa sola, tazón de papas | chica | saca una foto de la mancha | *"¿Es una degustación gratis?"* | le da igual |
+| Turista | ×1,3 | cualquiera; se queda más tiempo comiendo porque le saca foto al plato | variable | aplaude, cree que es parte del show | *"¡Wow! ¡Comida voladora!"* | le gusta |
+| Tacaño | ×1,0 | cualquiera | la peor | se ofende muchísimo | *"¡Esto no lo pienso pagar!"* | le molesta el doble |
 
 **La voz de la abuela** (son solo audios, sin animación):
 - Lee los pedidos en voz baja (*"a ver… lomito con tomate"*).
@@ -190,12 +197,12 @@ Carpeta `Assets/Scripts/`:
 |---|---|
 | `IngredientData` (ScriptableObject) | id, nombre, ícono, prefab |
 | `RecipeData` (ScriptableObject) | nombre del plato, base (pan o tazón), lista de ingredientes requeridos |
-| `Ingredient` | componente en cada ingrediente; referencia a su `IngredientData` |
+| `Ingredient` | componente en cada ingrediente; referencia a su `IngredientData`; si se lo tiran a un cliente, avisa para que reaccione |
 | `IngredientDispenser` | repone una copia cuando se agarra el ingrediente (escucha `selectExited`/`selectEntered`) |
 | `Tray` | gestiona sockets; pertenece a un asiento; al entrar/salir ingredientes compara contra el pedido del cliente sentado; emite evento de plato correcto/incorrecto |
 | `BarSeat` | asiento de la barra: cliente sentado y su bandeja; avisa cuando queda libre |
 | `CustomerProfile` (ScriptableObject) | tipo de cliente: aspecto, multiplicadores de paciencia y propina, platos favoritos, tiempo comiendo, reacción y efecto de la salsa (le gusta, le da igual, le molesta) y frases |
-| `Customer` | pedido asignado, perfil, barra de paciencia, estado de carita, entrada, espera, asiento y salida; reacciona si le cae salsa o una moneda |
+| `Customer` | pedido asignado, perfil, barra de paciencia, estado de carita, entrada, espera, asiento y salida; reacciona si le cae salsa, comida o una moneda |
 | `SauceBottle` | botella agarrable; al apretar el gatillo lanza el chorro, deja la mancha y avisa al cliente que golpea; vuelve a su lugar si se cae |
 | `CustomerSpawner` | genera clientes según el Reloj y el máximo simultáneo; los sienta en el primer asiento libre o los deja esperando de pie |
 | `GrandmaVoice` | frases de la abuela según eventos: pedido nuevo, combo, cobro, propina tirada, pista de *"lo de siempre"* |

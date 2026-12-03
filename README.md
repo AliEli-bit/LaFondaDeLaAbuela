@@ -39,6 +39,14 @@ Open the folder in Unity Hub (*Add → Add project from disk*). The first import
    "Use XR Interaction Simulator in scenes"*.
 3. OpenXR errors in the Console are expected without a headset.
 
+Things you can throw at a seated customer, besides serving them:
+
+- **A coin:** the customer ducks and is offended; the coin is lost and nothing else happens.
+- **Sauce** (squeeze the bottle's trigger) or **an ingredient** (throw it at 1.5 m/s or more): the customer reacts
+  by its type. Some like it (+20 % patience, tip ×1.25), some do not care, and some are annoyed (−20 % patience,
+  tip ×0.75, the combo resets; the stingy one doubly so). Only the first squirt and the first ingredient count, once
+  each. The values are in `SauceRule`, and each type's reaction and line are in its `CustomerProfile`.
+
 **Quest Link does not work on macOS.** To test on a real Quest, build an Android APK and install it with
 Meta Quest Developer Hub.
 
