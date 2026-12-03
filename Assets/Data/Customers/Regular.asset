@@ -23,3 +23,5 @@ MonoBehaviour:
   weight: 1
   sauceReaction: 1
   sauceLine: "\xA1Qu\xE9 ofensa!\u2026 ja, ja"
+  foodReaction: 1
+  foodLine: "\xBFEsa es la entrada, do\xF1a?\u2026 ja, ja"

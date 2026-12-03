@@ -25,3 +25,5 @@ MonoBehaviour:
   weight: 1
   sauceReaction: 1
   sauceLine: "\xA1Esto va para la foto!"
+  foodReaction: 1
+  foodLine: "\xBFEs una degustaci\xF3n gratis?"

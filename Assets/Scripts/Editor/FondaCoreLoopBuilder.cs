@@ -716,27 +716,38 @@ public static class FondaCoreLoopBuilder
         /// <summary>How it takes a squirt of sauce, and what it says (GDD "Salsas", "Tipos de cliente").</summary>
         public SauceReaction Sauce;
         public string SauceLine;
+        /// <summary>How it takes an ingredient thrown at it (the same effects as sauce), and what it says.</summary>
+        public SauceReaction Food;
+        public string FoodLine;
     }
 
     // The GDD table (S2) with the tip ranges of A1, the tourist's longer meal (A2) and "lo de siempre" (A6).
     public static readonly CustomerProfileDef[] CustomerProfiles =
     {
         new CustomerProfileDef { Type = "Office",  DisplayName = "Oficinista apurado", Patience = 0.7f, Eat = 1f, MinCoins = 0, MaxCoins = 3,
-            Sauce = SauceReaction.Annoyed, SauceLine = "¡Y yo con prisa!" },
+            Sauce = SauceReaction.Annoyed, SauceLine = "¡Y yo con prisa!",
+            Food = SauceReaction.Annoyed, FoodLine = "¡Mi camisa! ¡Y tengo reunión!" },
         new CustomerProfileDef { Type = "Grandpa", DisplayName = "Abuelito paciente",  Patience = 1.5f, Eat = 1f, MinCoins = 1, MaxCoins = 3, Favorites = new[] { "HamburguesaSola", "TazonDePapas" },
-            Sauce = SauceReaction.Indifferent, SauceLine = "¡Igualita que antes, doña!" },
+            Sauce = SauceReaction.Indifferent, SauceLine = "¡Igualita que antes, doña!",
+            Food = SauceReaction.Indifferent, FoodLine = "¡Como en mis tiempos, doña!" },
         new CustomerProfileDef { Type = "Child",   DisplayName = "Niño",               Patience = 1.0f, Eat = 1f, MinCoins = 1, MaxCoins = 2, Favorites = new[] { "TazonDePapas" },
-            Sauce = SauceReaction.Likes, SauceLine = "¡Jajajaja!" },
+            Sauce = SauceReaction.Likes, SauceLine = "¡Jajajaja!",
+            Food = SauceReaction.Likes, FoodLine = "¡Guerra de comida! ¡Jajaja!" },
         new CustomerProfileDef { Type = "Regular", DisplayName = "Habitual",           Patience = 1.0f, Eat = 1f, MinCoins = 2, MaxCoins = 3, OrderTitle = "¡Lo de siempre, doña!",
-            Sauce = SauceReaction.Indifferent, SauceLine = "¡Qué ofensa!… ja, ja" },
+            Sauce = SauceReaction.Indifferent, SauceLine = "¡Qué ofensa!… ja, ja",
+            Food = SauceReaction.Indifferent, FoodLine = "¿Esa es la entrada, doña?… ja, ja" },
         new CustomerProfileDef { Type = "Worker",  DisplayName = "Trabajador de obra", Patience = 1.0f, Eat = 1f, MinCoins = 2, MaxCoins = 3, Favorites = new[] { "HamburguesaCompleta", "LomitoCompleto" },
-            Sauce = SauceReaction.Annoyed, SauceLine = "Con la manga y listo." },
+            Sauce = SauceReaction.Annoyed, SauceLine = "Con la manga y listo.",
+            Food = SauceReaction.Annoyed, FoodLine = "¡Ey, que esto no es la obra!" },
         new CustomerProfileDef { Type = "Student", DisplayName = "Estudiante",         Patience = 1.2f, Eat = 1f, MinCoins = 1, MaxCoins = 2, Favorites = new[] { "HamburguesaSola", "TazonDePapas" },
-            Sauce = SauceReaction.Indifferent, SauceLine = "¡Esto va para la foto!" },
+            Sauce = SauceReaction.Indifferent, SauceLine = "¡Esto va para la foto!",
+            Food = SauceReaction.Indifferent, FoodLine = "¿Es una degustación gratis?" },
         new CustomerProfileDef { Type = "Tourist", DisplayName = "Turista",            Patience = 1.3f, Eat = 2f, MinCoins = 0, MaxCoins = 3,
-            Sauce = SauceReaction.Likes, SauceLine = "¡Bravo! ¡Qué show!" },
+            Sauce = SauceReaction.Likes, SauceLine = "¡Bravo! ¡Qué show!",
+            Food = SauceReaction.Likes, FoodLine = "¡Wow! ¡Comida voladora!" },
         new CustomerProfileDef { Type = "Stingy",  DisplayName = "Tacaño",             Patience = 1.0f, Eat = 1f, MinCoins = 0, MaxCoins = 1,
-            Sauce = SauceReaction.VeryAnnoyed, SauceLine = "¡Qué falta de respeto!" },
+            Sauce = SauceReaction.VeryAnnoyed, SauceLine = "¡Qué falta de respeto!",
+            Food = SauceReaction.VeryAnnoyed, FoodLine = "¡Esto no lo pienso pagar!" },
     };
 
     /// <summary>
@@ -783,6 +794,15 @@ public static class FondaCoreLoopBuilder
                 sauceSo.FindProperty("sauceReaction").enumValueIndex = (int)def.Sauce;
                 sauceSo.FindProperty("sauceLine").stringValue = def.SauceLine;
                 sauceSo.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(asset);
+            }
+            // So is the food reaction: same rule, never over a hand-tuned line.
+            var foodSo = new SerializedObject(asset);
+            if (string.IsNullOrEmpty(foodSo.FindProperty("foodLine").stringValue))
+            {
+                foodSo.FindProperty("foodReaction").enumValueIndex = (int)def.Food;
+                foodSo.FindProperty("foodLine").stringValue = def.FoodLine;
+                foodSo.ApplyModifiedPropertiesWithoutUndo();
                 EditorUtility.SetDirty(asset);
             }
             if (asset.LookIndex < 0 || asset.LookIndex >= CustomerTypes.Length)

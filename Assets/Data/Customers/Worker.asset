@@ -25,3 +25,5 @@ MonoBehaviour:
   weight: 1
   sauceReaction: 2
   sauceLine: Con la manga y listo.
+  foodReaction: 2
+  foodLine: "\xA1Ey, que esto no es la obra!"

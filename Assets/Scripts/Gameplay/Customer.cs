@@ -71,6 +71,11 @@ namespace Fonda
         /// later squirts only get the reaction).
         /// </summary>
         public event Action<Customer, SauceReaction> Sauced;
+        /// <summary>
+        /// The first ingredient thrown at the customer, with how it took it. Like sauce, the effects count once per
+        /// customer; later hits only get the reaction.
+        /// </summary>
+        public event Action<Customer, SauceReaction> FoodHit;
 
         public RecipeData Order { get; private set; }
         public BarSeat Seat { get; private set; }
@@ -79,10 +84,15 @@ namespace Fonda
         public CustomerProfile Profile { get; private set; }
         /// <summary>Extra coins earned by the speed combo when served (combo S2).</summary>
         public int TipBonus { get; private set; }
-        /// <summary>The tip is multiplied by this: sauce pleases or annoys (1 when none landed on the customer).</summary>
+        /// <summary>
+        /// The tip is multiplied by this: sauce and thrown food please or annoy (1 when nothing landed on the customer).
+        /// The first squirt and the first ingredient each count once, and their effects multiply.
+        /// </summary>
         public float TipMultiplier { get; private set; } = 1f;
         /// <summary>True once a squirt of sauce has landed on the customer.</summary>
         public bool HasBeenSauced { get; private set; }
+        /// <summary>True once a thrown ingredient has hit the customer.</summary>
+        public bool HasBeenHitByFood { get; private set; }
 
         Vector3 door;
         Transform waitSpot;
@@ -158,7 +168,7 @@ namespace Fonda
             shake = StartCoroutine(Shake());
         }
 
-        // ---- Sauce: a squirt that lands on the customer.
+        // ---- Sauce and food: a squirt or a thrown ingredient that lands on the customer.
 
         const float ReactionSeconds = 2f;
         string thanksText;
@@ -170,24 +180,48 @@ namespace Fonda
         /// </summary>
         public void ReceiveSauce()
         {
-            if (Cycle == null || Seat == null) return;
-            if (Cycle.State != CustomerState.Waiting && Cycle.State != CustomerState.Eating) return;
-
+            if (!CanBeHit) return;
             var how = Profile != null ? Profile.SauceReaction : SauceReaction.Indifferent;
             bool first = !HasBeenSauced;
             HasBeenSauced = true;
+            TakeHit(how, first, Profile != null ? Profile.SauceLine : null, Move.Shake, "salsa");
+            if (first) Sauced?.Invoke(this, how);
+        }
+
+        /// <summary>
+        /// An ingredient thrown at the customer sitting at the bar (see <see cref="Ingredient"/>). It reacts by its type,
+        /// like with sauce: the first hit also changes its patience and tip and may break the combo.
+        /// </summary>
+        public void ReceiveFood()
+        {
+            if (!CanBeHit) return;
+            var how = Profile != null ? Profile.FoodReaction : SauceReaction.Indifferent;
+            bool first = !HasBeenHitByFood;
+            HasBeenHitByFood = true;
+            TakeHit(how, first, Profile != null ? Profile.FoodLine : null, Move.Duck, "comida");
+            if (first) FoodHit?.Invoke(this, how);
+        }
+
+        /// <summary>Only a customer sitting at the bar, waiting or eating, takes sauce or food.</summary>
+        bool CanBeHit => Cycle != null && Seat != null &&
+                         (Cycle.State == CustomerState.Waiting || Cycle.State == CustomerState.Eating);
+
+        /// <summary>
+        /// Applies the <see cref="SauceRule"/> effects on the first hit of a kind, then reacts: a hop when the customer
+        /// likes it, <paramref name="otherwise"/> when not.
+        /// </summary>
+        void TakeHit(SauceReaction how, bool first, string line, Move otherwise, string what)
+        {
             if (first)
             {
                 Cycle.AddPatience(SauceRule.PatienceChange(how, Cycle.MaxPatience));
-                TipMultiplier = SauceRule.TipMultiplier(how);
+                TipMultiplier *= SauceRule.TipMultiplier(how);
                 UpdateFace();
-                Debug.Log("[Customer] Le cae salsa a " + (Profile != null ? Profile.DisplayName : "un cliente") + ": " + how +
+                Debug.Log("[Customer] Le cae " + what + " a " + (Profile != null ? Profile.DisplayName : "un cliente") + ": " + how +
                           " (paciencia " + Cycle.Patience.ToString("0.0") + "/" + Cycle.MaxPatience.ToString("0.0") +
                           ", propina ×" + TipMultiplier.ToString("0.##") + ")");
             }
-
-            React(Profile != null ? Profile.SauceLine : null, how == SauceReaction.Likes ? Move.Hop : Move.Shake);
-            if (first) Sauced?.Invoke(this, how);
+            React(line, how == SauceReaction.Likes ? Move.Hop : otherwise);
         }
 
         // ---- Coins: a tip thrown at the customer.

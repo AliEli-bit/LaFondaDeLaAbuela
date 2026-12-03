@@ -6,7 +6,7 @@ namespace Fonda
 {
     /// <summary>
     /// The grandma's voice (S7, GDD §5): audio only, no animation. She opens the shift, reads each order under her
-    /// breath, celebrates combos, is glad about tips, grumbles at a thrown coin, answers sauce with a wink and, when the
+    /// breath, celebrates combos, is glad about tips, grumbles at a thrown coin, answers sauce and thrown food with a wink and, when the
     /// regular takes too long, remembers his usual. Lines never pile up: <see cref="VoiceRule"/> decides who wins. It only
     /// listens; nothing in the game depends on it.
     /// </summary>
@@ -55,6 +55,7 @@ namespace Fonda
             if (spawner != null)
             {
                 spawner.CustomerSauced += OnSauced;
+                spawner.CustomerFoodHit += OnSauced; // thrown food gets the same wink as sauce
                 spawner.CustomerCoinThrown += OnCoinThrown;
                 spawner.CustomerLeft += OnCustomerLeft;
             }
@@ -78,6 +79,7 @@ namespace Fonda
             if (spawner != null)
             {
                 spawner.CustomerSauced -= OnSauced;
+                spawner.CustomerFoodHit -= OnSauced;
                 spawner.CustomerCoinThrown -= OnCoinThrown;
                 spawner.CustomerLeft -= OnCustomerLeft;
             }
@@ -138,7 +140,9 @@ namespace Fonda
             Say(VoiceLine.Coin, PickFrom(VoiceLine.Coin, voiceSet.CoinsThrown));
         }
 
-        /// <summary>Sauce on a customer who leaves little: "¡pa' que aprenda!"; on anyone else: "¡ay, se me resbaló!".</summary>
+        /// <summary>
+        /// Sauce or thrown food on a customer who leaves little: "¡pa' que aprenda!"; on anyone else: "¡ay, se me resbaló!".
+        /// </summary>
         public void OnSauced(Customer customer, SauceReaction reaction)
         {
             if (voiceSet == null) return;

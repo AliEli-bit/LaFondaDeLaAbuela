@@ -36,6 +36,8 @@ namespace Fonda
         public event Action<Customer> CustomerLeftAngry;
         /// <summary>The first squirt of sauce a customer received, with how it took it.</summary>
         public event Action<Customer, SauceReaction> CustomerSauced;
+        /// <summary>The first ingredient thrown at a customer, with how it took it.</summary>
+        public event Action<Customer, SauceReaction> CustomerFoodHit;
         public event Action<Customer> CustomerCoinThrown;
 
         public IReadOnlyList<Customer> Active => active;
@@ -115,6 +117,7 @@ namespace Fonda
             customer.Refused += c => CustomerRefused?.Invoke(c);
             customer.LeftAngry += c => CustomerLeftAngry?.Invoke(c);
             customer.Sauced += (c, reaction) => CustomerSauced?.Invoke(c, reaction);
+            customer.FoodHit += (c, reaction) => CustomerFoodHit?.Invoke(c, reaction);
             customer.CoinThrown += c => CustomerCoinThrown?.Invoke(c);
             float patience = settings.PatienceAt(t), eat = settings.EatSeconds;
             if (profile != null)

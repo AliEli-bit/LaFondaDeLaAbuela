@@ -23,3 +23,5 @@ MonoBehaviour:
   weight: 1
   sauceReaction: 0
   sauceLine: "\xA1Bravo! \xA1Qu\xE9 show!"
+  foodReaction: 0
+  foodLine: "\xA1Wow! \xA1Comida voladora!"

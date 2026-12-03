@@ -23,3 +23,5 @@ MonoBehaviour:
   weight: 1
   sauceReaction: 2
   sauceLine: "\xA1Y yo con prisa!"
+  foodReaction: 2
+  foodLine: "\xA1Mi camisa! \xA1Y tengo reuni\xF3n!"

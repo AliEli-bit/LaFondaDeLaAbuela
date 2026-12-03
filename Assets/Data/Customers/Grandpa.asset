@@ -25,3 +25,5 @@ MonoBehaviour:
   weight: 1
   sauceReaction: 1
   sauceLine: "\xA1Igualita que antes, do\xF1a!"
+  foodReaction: 1
+  foodLine: "\xA1Como en mis tiempos, do\xF1a!"

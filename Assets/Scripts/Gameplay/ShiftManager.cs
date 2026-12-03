@@ -40,7 +40,8 @@ namespace Fonda
             spawner.CustomerServed += OnCustomerServed;
             spawner.CustomerRefused += OnComboBroken;
             spawner.CustomerLeftAngry += OnComboBroken;
-            spawner.CustomerSauced += OnSauced;
+            spawner.CustomerSauced += OnCustomerHit;
+            spawner.CustomerFoodHit += OnCustomerHit;
         }
 
         void OnDisable()
@@ -51,7 +52,8 @@ namespace Fonda
             spawner.CustomerServed -= OnCustomerServed;
             spawner.CustomerRefused -= OnComboBroken;
             spawner.CustomerLeftAngry -= OnComboBroken;
-            spawner.CustomerSauced -= OnSauced;
+            spawner.CustomerSauced -= OnCustomerHit;
+            spawner.CustomerFoodHit -= OnCustomerHit;
         }
 
         void OnCustomerServed(Customer customer)
@@ -71,9 +73,10 @@ namespace Fonda
             Delivered?.Invoke(customer, count);
         }
 
-        void OnSauced(Customer _, SauceReaction reaction)
+        /// <summary>Sauce or food landed on a customer for the first time: an annoyed one breaks the combo.</summary>
+        public void OnCustomerHit(Customer customer, SauceReaction reaction)
         {
-            if (SauceRule.BreaksCombo(reaction)) OnComboBroken(_);
+            if (SauceRule.BreaksCombo(reaction)) OnComboBroken(customer);
         }
 
         void OnComboBroken(Customer _)
